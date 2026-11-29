@@ -22,77 +22,91 @@ if (!FLAKE) {
 
 const args = parseArgs();
 
+const possibleArgs = [['a', 'all'], ['f']];
+
+const addArg = (neededArgs: string | string[], action: () => void) => {
+    neededArgs = Array.isArray(neededArgs) ? neededArgs : [neededArgs];
+    possibleArgs.push(neededArgs);
+    if (neededArgs.some((arg) => args[arg])) {
+        action();
+    }
+};
+
 const main = async () => {
-    if (args['alive-server']) {
+    addArg('alive-server', () => {
         console.log(runNixUpdate('alive-server') ?? 'No updates');
-    }
+    });
 
-    if (args['caddy'] || args['caddy-plugins']) {
+    addArg(['caddy', 'caddy-plugins'], () => {
         console.log(updateCaddyPlugins() ?? 'No updates');
-    }
+    });
 
-    if (args['docker']) {
+    addArg('docker', () => {
         console.log(updateDocker() ?? 'No updates');
-    }
+    });
 
-    if (args['dzgui']) {
+    addArg('dzgui', () => {
         console.log(runNixUpdate('dzgui') ?? 'No updates');
-    }
+    });
 
-    if (args['firefox']) {
+    addArg('firefox', () => {
         console.log(updateFirefoxAddons() ?? 'No updates');
-    }
+    });
 
-    if (args['flake'] || args['inputs']) {
+    addArg(['flake', 'inputs'], () => {
         console.log(updateFlakeInputs() ?? 'No updates');
-    }
+    });
 
-    if (args['homepage']) {
+    addArg('homepage', () => {
         console.log(runNixUpdate('homepage') ?? 'No updates');
-    }
+    });
 
-    if (args['jmusicbot']) {
+    addArg('jmusicbot', () => {
         console.log(runNixUpdate('jmusicbot') ?? 'No updates');
-    }
+    });
 
-    if (args['komf']) {
+    addArg('komf', () => {
         console.log(runNixUpdate('komf') ?? 'No updates');
-    }
+    });
 
-    if (args['nix-serve-ng']) {
+    addArg('nix-serve-ng', () => {
         console.log(updateNixServeNg() ?? 'No updates');
-    }
+    });
 
-    if (args['node'] || args['node_modules']) {
+    addArg(['node', 'node_modules'], async () => {
         console.log((await updateNodeModules()) ?? 'No updates');
-    }
+    });
 
-    if (args['pam-fprint-grosshack']) {
+    addArg('pam-fprint-grosshack', () => {
         console.log(runNixUpdate('pam-fprint-grosshack') ?? 'No updates');
-    }
+    });
 
-    if (args['protonhax']) {
+    addArg('protonhax', () => {
         console.log(runNixUpdate('protonhax') ?? 'No updates');
-    }
+    });
 
-    if (args['rpiv-web-tools']) {
+    addArg('rpiv-web-tools', () => {
         console.log(
             runNixUpdate('scopedPackages', 'piExtensions', 'rpiv-web-tools') ??
                 'No updates',
         );
-    }
+    });
 
-    if (args['some-sass-language-server']) {
+    addArg('some-sass-language-server', () => {
         console.log(runNixUpdate('some-sass-language-server') ?? 'No updates');
-    }
+    });
 
-    if (args['trash'] || args['trash-d']) {
+    addArg(['trash', 'trash-d'], () => {
         console.log(runNixUpdate('trash-d') ?? 'No updates');
-    }
+    });
 
-    if (args['vuetorrent']) {
+    addArg('vuetorrent', () => {
         console.log(updateVuetorrent() ?? 'No updates');
-    }
+    });
+
+    addArg(['h', 'help'], () => {
+        console.log(possibleArgs);
+    });
 
     if (args['a'] || args['all']) {
         // Update this first because of nix run cmd
