@@ -99,6 +99,14 @@ export default async (): Promise<string | null> => {
         );
 
     for (const path of packages) {
+        if (
+            !['apps', 'lib', 'modules'].some((prefix) =>
+                path.startsWith(`${FLAKE}/${prefix}`),
+            )
+        ) {
+            continue;
+        }
+
         console.log(path);
 
         try {

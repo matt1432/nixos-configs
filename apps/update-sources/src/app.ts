@@ -78,7 +78,7 @@ const main = async () => {
     if (args['rpiv-web-tools']) {
         console.log(
             runNixUpdate('scopedPackages', 'piExtensions', 'rpiv-web-tools') ??
-            'No updates',
+                'No updates',
         );
     }
 

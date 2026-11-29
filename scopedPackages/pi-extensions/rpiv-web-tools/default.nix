@@ -11,6 +11,7 @@
 }: let
   inherit (lib) getExe;
   inherit (builtins) fromJSON readFile;
+
   package = fromJSON (readFile ./package.json);
 
   pname = "rpiv-web-tools";
@@ -27,8 +28,8 @@ in
 
     # pi loads the extension from $out/node_modules/@juicesharp/rpiv-web-tools
     installPhase = ''
-      mkdir -p $out
-      cp -r node_modules $out
+      mkdir -p "$out"
+      cp -r node_modules "$out"
     '';
 
     npmDepsHash = "sha256-2XMQ4wyjjWBtKzab6hKDMVLtZ6IzRy7SEt43Ki7n4OU=";
