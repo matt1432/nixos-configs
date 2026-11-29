@@ -6,12 +6,21 @@
   libratbag,
   ...
 }: let
-  inherit (lib) elemAt match readFile splitString;
+  inherit (lib) elemAt head match readFile splitString;
 
-  releaseVer = elemAt (match "^([^']*).*" (elemAt (splitString "version : '" (readFile "${libratbag-src}/meson.build")) 1)) 0;
+  releaseVer = head (
+    match
+    "^([^']*).*"
+    (
+      elemAt
+      (splitString "version : '" (readFile "${libratbag-src}/meson.build"))
+      1
+    )
+  );
 in
   libratbag.overrideAttrs {
     pname = "libratbag";
     version = "${releaseVer}+${libratbag-src.shortRev}";
     src = libratbag-src;
+    patches = [];
   }

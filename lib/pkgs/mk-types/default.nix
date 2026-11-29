@@ -21,7 +21,7 @@ in
     pname = "${pname}-types";
     version = "0.0.0";
 
-    npmDepsHash = "sha256-ldXvWuSiyQmWiLhxdkCQTo+LHFHlFy8Jo2SvPX5DfDc=";
+    npmDepsHash = "sha256-idQNot00nQmVA2nZOkRdXyXSkaZzYcvYvvrwqSGjOxM=";
 
     src = ./.;
     dontNpmBuild = true;

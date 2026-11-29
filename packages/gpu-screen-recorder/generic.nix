@@ -29,13 +29,18 @@
   wayland-scanner,
   ...
 }: let
-  inherit (lib) makeLibraryPath optionalString;
+  inherit (lib) head makeLibraryPath match optionalString splitString;
   inherit (builtins) readFile;
 
-  tag =
-    (fromTOML (readFile "${gpu-screen-recorder-src}/project.conf"))
-    .package
-    .version;
+  tag = head (
+    match
+    "^([^']*).*"
+    (
+      head (
+        splitString "version: '" (readFile "${gpu-screen-recorder-src}/meson.build")
+      )
+    )
+  );
 in
   stdenv.mkDerivation {
     inherit pname;

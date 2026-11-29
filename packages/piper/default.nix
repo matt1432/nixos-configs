@@ -6,9 +6,17 @@
   piper,
   ...
 }: let
-  inherit (lib) elemAt match readFile splitString;
+  inherit (lib) elemAt head match readFile splitString;
 
-  releaseVer = elemAt (match "^([^']*).*" (elemAt (splitString "version: '" (readFile "${piper-src}/meson.build")) 1)) 0;
+  releaseVer = head (
+    match
+    "^([^']*).*"
+    (
+      elemAt
+      (splitString "version: '" (readFile "${piper-src}/meson.build"))
+      1
+    )
+  );
 in
   piper.overridePythonAttrs {
     pname = "piper";

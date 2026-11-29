@@ -45,14 +45,6 @@ in
         # Use the Nix from PATH instead of nixpkgs'
         nix = final.emptyDirectory;
       }).overridePythonAttrs (o: {
-        # `nix flake metadata` doesn't copy the flake to the store anymore
-        postPatch = ''
-          ${o.postPatch or ""}
-
-          substituteInPlace nix_update/options.py \
-            --replace-fail '"flake", "metadata"' '"flake", "archive"'
-        '';
-
         # Lazy trees break position sanitization
         makeWrapperArgs =
           (o.makeWrapperArgs or [])

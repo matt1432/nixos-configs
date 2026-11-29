@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "ghcr.io/cleanuparr/cleanuparr";
-  imageDigest = "sha256:4093c0eb48c1926ef375e672f05ea804aacbe7d0900d203cc8716880ccf5a1df";
-  hash = "sha256-zz2a5q5BsZwf7gEkjhKhLwGaAEj5+uN7ECex4OUowqw=";
+  imageDigest = "sha256:cdfeff21366be8a1018b90af9e98467f555ace2b738a5a50961546bdf673c1f5";
+  hash = "sha256-hoHuvKy+EvGMpLhNfhcne1c14wzUOhLD2Z0K4S2i+Jo=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

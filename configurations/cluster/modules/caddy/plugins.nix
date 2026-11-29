@@ -13,5 +13,5 @@
     };
   };
 
-  hash = "sha256-WZ8Cl1BofqEBVvI0TkZ/2+bgVraGJGuL3I82l+GVLJ8=";
+  hash = "sha256-4OTv3MYSBlrcO4qv1IrlkSdBiD+PQ0CQVaN0lCEKiHY=";
 }
