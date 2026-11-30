@@ -33,7 +33,7 @@ in {
       DOTNET_ROOT_X64 = DOTNET_ROOT;
 
       TF_VAR_env = "dev";
-      TF_VAR_suffix = "-mhurtubise";
+      TF_VAR_suffix = "-mh";
       AWS_SDK_LOAD_CONFIG = "1";
       BROWSER = "/home/${mainUser}/.local/bin/firefox";
     };
