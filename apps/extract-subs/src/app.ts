@@ -2,6 +2,8 @@ import type { FfprobeData } from '@dropb/ffprobe';
 
 import { ffprobe } from '@dropb/ffprobe';
 import { spawnSync as spawn } from 'child_process';
+import { existsSync, renameSync, rmSync, statSync } from 'fs';
+import { dirname, join } from 'path';
 
 import { ISO6393To1 } from './lang-codes';
 
@@ -14,7 +16,7 @@ const SPAWN_OPTS = {
 /**
  * These are the cli arguments
  *
- * @param videoPath the directory in which we want to sync the subtitles
+ * @param videoPath the video file from which we want to extract the subtitles
  * @param languages a comma-separated list of languages (3 letters) to sync the subtitles
  */
 const video = process.argv[2];
@@ -44,26 +46,54 @@ const getSubPath = (sub: FFProbeStream): string => {
 
 /**
  * Removes all subtitles streams from the video file.
+ *
+ * The remux is written to a temporary file which only replaces
+ * the original once ffmpeg succeeded, so a failure can never
+ * leave a truncated video file behind.
  */
 const removeContainerSubs = (): void => {
-    spawn('mv', [videoPath, `${videoPath}.bak`], SPAWN_OPTS);
+    if (subIndexes.length === 0) {
+        return;
+    }
 
-    spawn(
+    // Rewriting a hardlinked file (e.g. still seeding) would duplicate it on disk.
+    // Its subs will get removed on a later run once it is the only link left.
+    if (statSync(videoPath).nlink > 1) {
+        console.warn(`Not removing subtitle streams from hardlinked file ${videoPath}`);
+
+        return;
+    }
+
+    const tmpPath = `${videoPath}.tmp`;
+
+    const { status } = spawn(
         'ffmpeg',
         [
+            '-nostdin',
+            '-n',
             '-i',
-            `${videoPath}.bak`,
+            videoPath,
             '-map',
             '0',
             ...subIndexes.map((i) => ['-map', `-0:${i}`]).flat(),
             '-c',
             'copy',
-            videoPath,
+            '-f',
+            'matroska',
+            tmpPath,
         ],
         SPAWN_OPTS,
     );
 
-    spawn('rm', [`${videoPath}.bak`], SPAWN_OPTS);
+    if (status !== 0) {
+        rmSync(tmpPath, { force: true });
+        console.error(`Failed to remove subtitle streams from ${videoPath}`);
+        process.exitCode = 1;
+
+        return;
+    }
+
+    renameSync(tmpPath, videoPath);
 };
 
 /**
@@ -72,15 +102,22 @@ const removeContainerSubs = (): void => {
  * @param sub the stream of the subtitles to extract
  */
 const extractSub = (sub: FFProbeStream): void => {
-    const subFile = getSubPath(sub);
+    const subFile = join(dirname(videoPath), getSubPath(sub));
 
-    spawn(
+    const { status } = spawn(
         'ffmpeg',
-        ['-i', videoPath, '-map', `0:${sub.index}`, subFile],
+        ['-nostdin', '-n', '-i', videoPath, '-map', `0:${sub.index}`, subFile],
         SPAWN_OPTS,
     );
 
-    subIndexes.push(sub.index);
+    // Only strip the stream from the container if we have a copy of it
+    if (status === 0 || existsSync(subFile)) {
+        subIndexes.push(sub.index);
+    }
+    else {
+        console.error(`Failed to extract stream ${sub.index} of ${videoPath}`);
+        process.exitCode = 1;
+    }
 };
 
 /**
