@@ -29,12 +29,13 @@ in {
       ];
 
       script = ''
-        # Make sure every video file is a mkv
-        find /data/{anime,history,movies,tv} -name '*.mp4' -exec convert-mkv "mp4" "{}" \;
+        # Make sure every video file is a mkv. Skip hardlinked files (e.g. still seeding)
+        # since converting them would duplicate them on disk.
+        find /data/{anime,history,movies,tv} -name '*.mp4' -links 1 -exec convert-mkv "mp4" "{}" \;
 
-        # Export subs from mkv files
-        find /data/{anime,history,movies,tv} -name '*.mkv' -printf "%h\0" |
-        xargs -0 -I '{}' extract-subs '{}' "eng,fre"
+        # Export subs from mkv files. Subs are only removed from the
+        # container once the file isn't hardlinked anymore.
+        find /data/{anime,history,movies,tv} -name '*.mkv' -exec extract-subs "{}" "eng,fre" \;
 
         # Remove ads and stuff in subs
         find /data/{anime,history,movies,tv} -name '*.srt' | subscleaner
