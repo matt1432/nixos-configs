@@ -19,6 +19,7 @@ in {
       environment = {
         PUID = mainUID;
         PGID = mainGID;
+        UMASK = "002";
         inherit TZ;
       };
 
