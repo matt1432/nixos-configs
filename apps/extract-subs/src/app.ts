@@ -9,6 +9,12 @@ import { ISO6393To1 } from './lang-codes';
 
 type FFProbeStream = FfprobeData['streams'][0];
 
+/**
+ * Exit codes. A failure takes precedence over untagged subs.
+ */
+const EXIT_FAILURE = 1;
+const EXIT_UNTAGGED = 2;
+
 const SPAWN_OPTS = {
     stdio: [process.stdin, process.stdout, process.stderr],
 };
@@ -88,7 +94,7 @@ const removeContainerSubs = (): void => {
     if (status !== 0) {
         rmSync(tmpPath, { force: true });
         console.error(`Failed to remove subtitle streams from ${videoPath}`);
-        process.exitCode = 1;
+        process.exitCode = EXIT_FAILURE;
 
         return;
     }
@@ -116,7 +122,7 @@ const extractSub = (sub: FFProbeStream): void => {
     }
     else {
         console.error(`Failed to extract stream ${sub.index} of ${videoPath}`);
-        process.exitCode = 1;
+        process.exitCode = EXIT_FAILURE;
     }
 };
 
@@ -161,7 +167,26 @@ const main = async (): Promise<void> => {
     const data = await ffprobe(videoPath);
 
     if (!data?.streams) {
+        console.error(`Couldn't find streams in ${videoPath}`);
+        process.exitCode = EXIT_FAILURE;
+
         return;
+    }
+
+    // Text subs without a language can't be matched to the wanted languages
+    const untagged = data.streams.filter(
+        (s) =>
+            s.codec_type === 'subtitle' &&
+            s.codec_name !== 'hdmv_pgs_subtitle' &&
+            (!s.tags?.language || s.tags.language === 'und'),
+    );
+
+    if (untagged.length !== 0) {
+        console.warn(
+            `Subtitle streams ${untagged.map((s) => s.index).join(', ')} ` +
+            `of ${videoPath} have no language`,
+        );
+        process.exitCode = EXIT_UNTAGGED;
     }
 
     // Check for languages wanted
@@ -186,7 +211,10 @@ const main = async (): Promise<void> => {
 // Check if there are 2 params
 if (video && languages) {
     videoPath = video;
-    main();
+    main().catch((e: unknown) => {
+        console.error(`Failed to process ${videoPath}:`, e);
+        process.exitCode = EXIT_FAILURE;
+    });
 }
 else {
     console.error('Error: no argument passed');
