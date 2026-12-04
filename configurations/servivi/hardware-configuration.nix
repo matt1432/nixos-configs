@@ -12,16 +12,6 @@
 
     kernelModules = ["kvm-amd"];
 
-    # Zenpower for ryzen cpu monitoring
-    extraModulePackages = builtins.attrValues {
-      inherit
-        (config.boot.kernelPackages)
-        zenpower
-        ;
-    };
-
-    blacklistedKernelModules = ["k10temp"];
-
     initrd.availableKernelModules = [
       "nvme"
       "xhci_pci"

@@ -26,10 +26,8 @@
       inherit
         (config.boot.kernelPackages)
         acpi_call
-        zenpower
         ;
     };
-    blacklistedKernelModules = ["k10temp"];
 
     initrd = {
       availableKernelModules = ["nvme" "xhci_pci" "usb_storage" "sd_mod"];

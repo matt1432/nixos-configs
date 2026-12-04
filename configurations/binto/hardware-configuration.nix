@@ -31,15 +31,7 @@
     ];
     kernelModules = ["kvm-amd"];
 
-    # Zenpower for ryzen cpu monitoring
-    extraModulePackages = builtins.attrValues {
-      inherit
-        (config.boot.kernelPackages)
-        v4l2loopback
-        zenpower
-        ;
-    };
-    blacklistedKernelModules = ["k10temp"];
+    extraModulePackages = [config.boot.kernelPackages.v4l2loopback];
 
     supportedFilesystems = ["ntfs"];
 
