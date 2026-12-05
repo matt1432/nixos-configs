@@ -23,7 +23,7 @@ Every extensions I use in my firefox module.
 
 | Name | Description | Homepage |
 | ---- | ----------- | -------- |
-| `bitwarden` | At home, at work, or on the go, Bitwarden easily secures all your passwords, passkeys, and sensitive information. | https://bitwarden.com |
+| `bitwarden` | Securely store, share, and autofill passwords and passkeys anywhere. | https://bitwarden.com |
 | `darkreader` | Dark mode for every website. Take care of your eyes, use dark theme for night and daily browsing. | https://darkreader.org/ |
 | `floccus` | Securely synchronize bookmarks across Chrome, Firefox, Edge, and more using your own cloud storage. | https://floccus.org |
 | `google-container` | THIS IS NOT AN OFFICIAL ADDON FROM MOZILLA! It is a fork of the Facebook Container addon. Prevent Google from tracking you around the web. The Google Container extension helps you take control and isolate your web activity from Google. | https://github.com/containers-everywhere/contain-google |
