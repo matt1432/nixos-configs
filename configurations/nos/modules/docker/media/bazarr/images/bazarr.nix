@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "ghcr.io/linuxserver/bazarr";
-  imageDigest = "sha256:b3db4247d3afa0c68bc5aa311bedd67b1caf4b3eabc3a85577682970435d5013";
-  hash = "sha256-VNFlcGqnP7kl80k2/ACui+jIE+ne0krSdiIkjB3lrJk=";
+  imageDigest = "sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6";
+  hash = "sha256-FPJn85hMQgyx2IV4vLOF2faBra7OVdTziDs95e/zNLI=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

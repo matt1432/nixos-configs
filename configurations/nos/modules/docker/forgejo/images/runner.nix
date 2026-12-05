@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "data.forgejo.org/forgejo/runner";
-  imageDigest = "sha256:eb6e7bc21973382d261e6eb883dbd27b8cb56939d33a3bfd79a1352b7f9a33a0";
-  hash = "sha256-B0MJ9P7YsNZ8HYBhkBsBEqyfLvm4SR/6NVOX5h3LB30=";
+  imageDigest = "sha256:89b58bbed7d829a0a9f50044440c6d7139df656fdb0e47767c1d7b46e48da3ac";
+  hash = "sha256-wueHaTYLEYTHoA8dZvbudyTW9e9HKfWFF4HT1WIQMLc=";
   finalImageName = imageName;
   finalImageTag = "12";
 }

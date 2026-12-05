@@ -22,13 +22,13 @@
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "homepage-dashboard";
-    version = "2.8.0";
+    version = "2.9.1";
 
     src = fetchFromGitHub {
       owner = "gethomepage";
       repo = "homepage";
       rev = "v${finalAttrs.version}";
-      hash = "sha256-kKCAOpOrEGJULjRyzLtko7uReujJPwsVtSB+s14DVRU=";
+      hash = "sha256-X2paP7G3QWNjm7Sml1k1LAmgPUkt+D5X9vx8Mg5Krt0=";
     };
 
     pnpmDeps = fetchPnpmDeps {
@@ -40,7 +40,7 @@ in
         ;
       pnpm = pnpm_10;
       fetcherVersion = 3;
-      hash = "sha256-FPiP4XrcUadVhDQYCsH683VWSzj6+uwKUIAKt6iB0hw=";
+      hash = "sha256-IyfEPq5fDFTu8Fmg1nL6+Ap1I/ugiyxNGYNxgVdu9DQ=";
     };
 
     nativeBuildInputs = [

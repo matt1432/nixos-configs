@@ -35,10 +35,10 @@
   };
   "darkreader" = buildMozillaXpiAddon {
     pname = "darkreader";
-    version = "4.9.135";
+    version = "4.9.136";
     addonId = "addon@darkreader.org";
-    url = "https://addons.mozilla.org/firefox/downloads/file/5216111/darkreader-4.9.135.xpi";
-    sha256 = "bfed4591d6cc69857f5ed33a2d3cbfbc5811d5b92c4323d0735d2f1757e2dce4";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5348824/darkreader-4.9.136.xpi";
+    sha256 = "56062910612e7dbc40420539a0b1b9e4b84b0997da5bc4e60e057dfaf0c1050c";
     meta = with lib; {
       homepage = "https://darkreader.org/";
       description = "Dark mode for every website. Take care of your eyes, use dark theme for night and daily browsing.";

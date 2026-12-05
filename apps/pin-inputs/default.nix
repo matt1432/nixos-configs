@@ -1,7 +1,7 @@
 {buildApp, ...}:
 buildApp {
   src = ./.;
-  npmDepsHash = "sha256-FjHOwF4uJZ96aEoDP9tmcbw3saB3LI2XItWh8lybB8M=";
+  npmDepsHash = "sha256-rb5gIoETG+RTLmVD2NRZnyr1ydB8tO8yeBvFppHxX7I=";
 
   runtimeInputs = [];
 

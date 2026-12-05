@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "ghcr.io/gameyfin/gameyfin";
-  imageDigest = "sha256:145c20555a2afd0d92fc88c6db03ebbfa8c22ce0691e099c848b8154034126b5";
-  hash = "sha256-ezg1mReHMSCsB77MxgfeYOCIHun+dBhiQ7jm5FFFMb8=";
+  imageDigest = "sha256:c5645e82904cf86b291eb31ecc72441b88e2774fc2a49d9619d0601971180503";
+  hash = "sha256-dMCF93mp1vB9umTK/M051db24rSEdH3KnyH9Ub3IJ28=";
   finalImageName = imageName;
   finalImageTag = "2";
 }
