@@ -142,7 +142,9 @@ in {
             +
             # lua
             ''
-              hl.exec_cmd("${pkgs.kdePackages.polkit-kde-agent-1}/libexec/polkit-kde-authentication-agent-1")
+              -- The agent's QML dialog fails to load with QT_STYLE_OVERRIDE=kvantum
+              -- and crashes the agent, which makes every polkit authentication fail
+              hl.exec_cmd("env -u QT_STYLE_OVERRIDE ${pkgs.kdePackages.polkit-kde-agent-1}/libexec/polkit-kde-authentication-agent-1")
             '')
         ]);
 

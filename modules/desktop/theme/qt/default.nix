@@ -97,9 +97,9 @@ in {
         # ini
         ''
           [ColorScheme]
-          active_colors=#fff8f8f2, #ff1e1e20, #ff0c0e15, #ff0c0e15, #ff0c0e15, #ff0c0e15, #fff8f8f2, #ffffffff, #fff8f8f2, #ff1e1f29, #ff1e1f29, #ff000000, #ff7c60a3, #ffdadadc, #ff646464, #ff7f8c8d, #78252a3f, #ff000000, #ff000000, #fff8f8f2, #80f8f8f2, #ff308cc6
+          active_colors=#fff8f8f2, #ff1b1c28, #ff0c0e15, #ff0c0e15, #ff0c0e15, #ff0c0e15, #fff8f8f2, #ffffffff, #fff8f8f2, #ff1e1f29, #ff1e1f29, #ff000000, #ff7c60a3, #ffdadadc, #ff646464, #ff7f8c8d, #78252a3f, #ff000000, #ff000000, #fff8f8f2, #80f8f8f2, #ff308cc6
           disabled_colors=#ffbebebe, #ffefefef, #ffffffff, #ffcacaca, #ffbebebe, #ffb8b8b8, #ffbebebe, #ffffffff, #ffbebebe, #ffefefef, #ffefefef, #ffb1b1b1, #ff919191, #ffffffff, #ff0000ff, #ffff00ff, #fff7f7f7, #ff000000, #ffffffdc, #ff000000, #80000000, #ff919191
-          inactive_colors=#fff8f8f2, #ff1e1e20, #ff0c0e15, #ff0c0e15, #ff0c0e15, #ff0c0e15, #fff8f8f2, #ffffffff, #fff8f8f2, #ff1e1f29, #ff1e1f29, #ff000000, #ff7c60a3, #ffdadadc, #ff646464, #ff7f8c8d, #78252a3f, #ff000000, #ff000000, #fff8f8f2, #80f8f8f2, #ff308cc6
+          inactive_colors=#fff8f8f2, #ff1b1c28, #ff0c0e15, #ff0c0e15, #ff0c0e15, #ff0c0e15, #fff8f8f2, #ffffffff, #fff8f8f2, #ff1e1f29, #ff1e1f29, #ff000000, #ff7c60a3, #ffdadadc, #ff646464, #ff7f8c8d, #78252a3f, #ff000000, #ff000000, #fff8f8f2, #80f8f8f2, #ff308cc6
         '';
     in {
       "Kvantum/Dracula/Dracula.kvconfig".source = "${dracula.gtk}/share/Kvantum/Dracula-purple-solid/Dracula-purple-solid.kvconfig";
