@@ -68,11 +68,11 @@ in {
     environment.systemPackages =
       optionals cfg.enableCUDA [pkgs.cudaPackages.cudatoolkit]
       ++ (attrValues {
-        inherit (pkgs.nvtopPackages) nvidia;
         inherit
           (pkgs)
           libva-utils
           nvidia-vaapi-driver
+          nvtop
           pciutils
           vdpauinfo
           vulkan-tools
