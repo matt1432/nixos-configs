@@ -6,7 +6,7 @@
   ...
 } @ extraArgs: let
   inherit (lib) getExe;
-  inherit (pkgs.appsPackages) extract-subs;
+  inherit (pkgs.appsPackages) extract-subs sync-subs;
   inherit (pkgs.selfPackages) subscleaner;
 
   convert-mkv = pkgs.callPackage ./convert.nix {};
@@ -27,6 +27,7 @@
 in {
   environment.systemPackages = [
     bazarr-bulk
+    sync-subs
   ];
 
   systemd = {
@@ -36,25 +37,37 @@ in {
       serviceConfig = {
         User = mainUser;
         Group = config.users.users.${mainUser}.group;
+
+        # Keeps track of which subtitles have already been synced, the
+        # cached transcripts and the whisper models
+        StateDirectory = "manage-subs";
+
+        # Syncing the whole library takes a while so don't get in the way of anything else
+        Nice = 19;
+        IOSchedulingClass = "idle";
       };
 
+      environment.HF_HOME = "/var/lib/manage-subs/models";
+
       path = [
-        bazarr-bulk
         convert-mkv
         extract-subs
         ntfy-notify
         subscleaner
+        sync-subs
       ];
 
       script = ''
         failed=()
         untagged=()
+        dirs=(/data/{anime,history,movies,tv})
+        state="$STATE_DIRECTORY/synced.json"
 
         # Make sure every video file is a mkv. Skip hardlinked files (e.g. still seeding)
         # since converting them would duplicate them on disk.
         while IFS= read -r -d "" file; do
           convert-mkv "mp4" "$file" </dev/null || failed+=("$file (mp4 to mkv)")
-        done < <(find /data/{anime,history,movies,tv} -name '*.mp4' -links 1 -print0)
+        done < <(find "''${dirs[@]}" -name '*.mp4' -links 1 -print0)
 
         # Export subs from mkv files. Subs are only removed from the
         # container once the file isn't hardlinked anymore.
@@ -67,14 +80,24 @@ in {
             2) untagged+=("$file") ;;
             *) failed+=("$file") ;;
           esac
-        done < <(find /data/{anime,history,movies,tv} -name '*.mkv' -print0)
+        done < <(find "''${dirs[@]}" -name '*.mkv' -print0)
+
+        # Keep an untouched copy of new subs before anything modifies them
+        sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
+          failed+=("sync-subs backup exited with an error, see journalctl -u manage-subs")
 
         # Remove ads and stuff in subs
-        find /data/{anime,history,movies,tv} -name '*.srt' | subscleaner
+        find "''${dirs[@]}" -name '*.srt' | subscleaner
 
-        # Bulk sync everything
-        # bb movies sync
-        # bb tv-shows sync
+        # Sync subs to whisper transcripts of the audio. Only new or changed subs get synced.
+        # Transcribing takes a couple of minutes per audio track so the library is done
+        # over many nights.
+        while IFS=$'\t' read -r kind file reason; do
+          if [ "$kind" = FAILED ]; then
+            failed+=("$file (sync: $reason)")
+          fi
+        done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
+        wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-subs")
 
         if [ "''${#failed[@]}" -ne 0 ]; then
           printf '%s\n' "''${failed[@]#/data/}" |

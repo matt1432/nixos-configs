@@ -12,6 +12,7 @@
       "list2series"
       "mc-mods"
       "pin-inputs"
+      "sync-subs"
       "update-sources"
     ]);
 })

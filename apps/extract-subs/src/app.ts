@@ -153,9 +153,6 @@ const findSubs = (lang: string, streams: FFProbeStream[]): FFProbeStream[] => {
     return subs.filter((s) => s.codec_name !== 'hdmv_pgs_subtitle');
 };
 
-/**
- * Where the magic happens.
- */
 const main = async (): Promise<void> => {
     // Get rid of video extension
     baseName = videoPath
