@@ -1,3 +1,4 @@
+import { Accessor, createState } from 'ags';
 import { Gdk } from 'ags/gtk4';
 import AstalHyprland from 'gi://AstalHyprland';
 
@@ -28,7 +29,7 @@ export const get_hyprland_monitor_desc = (monitor: Gdk.Monitor): string => {
         ?.get_description()}`;
 };
 
-export const get_gdkmonitor_from_desc = (desc: string): Gdk.Monitor => {
+const find_gdkmonitor_from_desc = (desc: string): Gdk.Monitor | null => {
     const display = Gdk.Display.get_default();
 
     for (let m = 0; m < (display?.get_monitors().get_n_items() ?? 0); m++) {
@@ -39,7 +40,51 @@ export const get_gdkmonitor_from_desc = (desc: string): Gdk.Monitor => {
         }
     }
 
-    throw Error(`Monitor ${desc} not found`);
+    return null;
+};
+
+const gdkmonitorAccessors = new Map<string, Accessor<Gdk.Monitor>>();
+
+/**
+ * Follows the monitor matching `desc` across hotplugs: when its output is
+ * re-created (e.g. the link re-trains right after the compositor starts),
+ * windows bound to this get moved to the new Gdk.Monitor instead of staying
+ * on the dead one.
+ *
+ * @param desc the monitor's description, as `desc:...`
+ * @returns the matching monitor, or null (any output) until it shows up
+ */
+export const get_gdkmonitor_from_desc = (
+    desc: string,
+): Accessor<Gdk.Monitor> => {
+    const cached = gdkmonitorAccessors.get(desc);
+
+    if (cached) {
+        return cached;
+    }
+
+    const [monitor, setMonitor] = createState(find_gdkmonitor_from_desc(desc));
+
+    const sync = () => {
+        const found = find_gdkmonitor_from_desc(desc);
+
+        // Keep the last one while it's gone so the window doesn't jump to
+        // another output in the meantime.
+        if (found && found !== monitor()) {
+            setMonitor(found);
+        }
+    };
+
+    // Gdk and Hyprland can learn about the output in either order
+    Gdk.Display.get_default()?.get_monitors().connect('items-changed', sync);
+    AstalHyprland.get_default().connect('monitor-added', sync);
+
+    // Astal.Window accepts null (lets the compositor pick), its typing doesn't
+    const accessor = monitor as Accessor<Gdk.Monitor>;
+
+    gdkmonitorAccessors.set(desc, accessor);
+
+    return accessor;
 };
 
 export const get_monitor_desc = (mon: AstalHyprland.Monitor): string => {

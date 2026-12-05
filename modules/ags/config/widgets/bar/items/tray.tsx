@@ -1,8 +1,9 @@
-import { createBinding, createRoot } from 'ags';
+import { Accessor, createBinding, createRoot } from 'ags';
 import { Gtk } from 'ags/gtk4';
 import app from 'ags/gtk4/app';
 import { idle } from 'ags/time';
 import AstalTray from 'gi://AstalTray';
+import Gio from 'gi://Gio';
 
 import { pointer } from '../../../lib/widgets';
 
@@ -10,7 +11,7 @@ const SKIP_ITEMS = ['.spotify-wrapped'];
 
 const TrayItem = (item: AstalTray.TrayItem) => {
     if (item.iconThemePath) {
-        app.add_icons(item.get_icon_theme_path());
+        app.add_icons(item.iconThemePath);
     }
 
     return (
@@ -34,7 +35,15 @@ const TrayItem = (item: AstalTray.TrayItem) => {
 
                     self.set_child(
                         (
-                            <image gicon={createBinding(item, 'gicon')} />
+                            <image
+                                // Gtk.Image accepts null, its typing doesn't
+                                gicon={
+                                    createBinding(
+                                        item,
+                                        'gicon',
+                                    ) as Accessor<Gio.Icon>
+                                }
+                            />
                         ) as Gtk.Image,
                     );
                 }}
@@ -59,9 +68,12 @@ export default () => {
             )}
             $={(self) => {
                 const addItem = (id: string) => {
+                    const item = tray.get_item(id);
+
                     if (
+                        !item ||
                         itemMap.has(id) ||
-                        SKIP_ITEMS.includes(tray.get_item(id).get_title())
+                        SKIP_ITEMS.includes(item.get_title() ?? '')
                     ) {
                         return;
                     }
@@ -70,7 +82,7 @@ export default () => {
                     const widget = createRoot((d) => {
                         dispose = d;
 
-                        return TrayItem(tray.get_item(id));
+                        return TrayItem(item);
                     });
 
                     itemMap.set(id, { widget, dispose });

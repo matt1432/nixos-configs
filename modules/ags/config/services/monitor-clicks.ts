@@ -45,7 +45,19 @@ export default class MonitorClicks extends GObject.Object {
         signal: S,
         callback: GObject.SignalCallback<this, MonitorClicksSignals[S]>,
     ): number {
-        return super.connect(signal, callback);
+        // super is only typed with GObject.Object's own signals
+        return super.connect(signal as never, callback as never);
+    }
+
+    override emit<S extends keyof MonitorClicksSignals>(
+        signal: S,
+        ...args: Parameters<MonitorClicksSignals[S]>
+    ): void {
+        (super.emit as (signal: string, ...args: unknown[]) => void).call(
+            this,
+            signal,
+            ...args,
+        );
     }
 
     private process: ReturnType<typeof subprocess> | null = null;

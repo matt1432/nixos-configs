@@ -51,7 +51,19 @@ export default class Tablet extends GObject.Object {
         signal: S,
         callback: GObject.SignalCallback<this, TabletSignals[S]>,
     ): number {
-        return super.connect(signal, callback);
+        // super is only typed with GObject.Object's own signals
+        return super.connect(signal as never, callback as never);
+    }
+
+    override emit<S extends keyof TabletSignals>(
+        signal: S,
+        ...args: Parameters<TabletSignals[S]>
+    ): void {
+        (super.emit as (signal: string, ...args: unknown[]) => void).call(
+            this,
+            signal,
+            ...args,
+        );
     }
 
     private _currentMode: 'laptop' | 'tablet' = 'laptop';
