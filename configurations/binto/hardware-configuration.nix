@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   modulesPath,
   pkgs,
   purePkgs ? pkgs,
@@ -29,9 +30,9 @@
       "rd.udev.log_level=3"
       "udev.log_priority=3"
     ];
-    kernelModules = ["kvm-amd"];
+    kernelModules = ["kvm-amd" "v4l2loopback"];
 
-    extraModulePackages = [config.boot.kernelPackages.v4l2loopback];
+    extraModulePackages = lib.optional (config.boot.kernelPackages ? v4l2loopback) config.boot.kernelPackages.v4l2loopback;
 
     supportedFilesystems = ["ntfs"];
 

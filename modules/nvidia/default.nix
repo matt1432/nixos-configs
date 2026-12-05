@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib) attrValues mkIf mkEnableOption mkOption optionals types;
+  inherit (lib) attrValues mkDefault mkIf mkEnableOption mkOption optionals types;
 
   cfg = config.nvidia;
 in {
@@ -59,7 +59,7 @@ in {
     hardware.nvidia = {
       open = true;
 
-      package = config.boot.kernelPackages.nvidiaPackages.latest;
+      branch = mkDefault "latest";
 
       # Whether to enable nvidia-settings, NVIDIA's GUI configuration tool
       nvidiaSettings = cfg.enableNvidiaSettings;

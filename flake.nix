@@ -36,6 +36,16 @@
       repo = "bazarr-bulk";
       type = "github";
     };
+    chaotic = {
+      inputs = {
+        home-manager.follows = "home-manager";
+        nixpkgs.follows = "nixpkgs";
+      };
+      owner = "chaotic-cx";
+      ref = "nyxpkgs-unstable";
+      repo = "nyx";
+      type = "github";
+    };
     claude-desktop = {
       inputs = {
         flake-parts.follows = "flake-parts";

@@ -112,6 +112,15 @@ let
   };
 
   overlays = {
+    chaotic = mkInput {
+      owner = "chaotic-cx";
+      repo = "nyx";
+      ref = "nyxpkgs-unstable";
+      inputs = {
+        home-manager.follows = "home-manager";
+      };
+    };
+
     nix-gaming = mkInput {
       owner = "fufexan";
       repo = "nix-gaming";
