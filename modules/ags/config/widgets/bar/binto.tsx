@@ -31,7 +31,7 @@ export default () => (
 
                 {/* <Separator size={8} />*/}
 
-                <SysTray />
+                <SysTray direction={Gtk.ArrowType.UP} />
 
                 <Separator size={8} />
             </box>

@@ -9,7 +9,7 @@ import { pointer } from '../../../lib/widgets';
 
 const SKIP_ITEMS = ['.spotify-wrapped'];
 
-const TrayItem = (item: AstalTray.TrayItem) => {
+const TrayItem = (item: AstalTray.TrayItem, direction: Gtk.ArrowType) => {
     if (item.iconThemePath) {
         app.add_icons(item.iconThemePath);
     }
@@ -21,6 +21,7 @@ const TrayItem = (item: AstalTray.TrayItem) => {
         >
             <menubutton
                 class="tray-item"
+                direction={direction}
                 // Keeps the button square so its hover background stays a circle
                 valign={Gtk.Align.CENTER}
                 cursor={pointer}
@@ -52,7 +53,9 @@ const TrayItem = (item: AstalTray.TrayItem) => {
     ) as Gtk.Revealer;
 };
 
-export default () => {
+export default ({
+    direction = Gtk.ArrowType.DOWN,
+}: { direction?: Gtk.ArrowType } = {}) => {
     const tray = AstalTray.get_default();
 
     const itemMap = new Map<
@@ -82,7 +85,7 @@ export default () => {
                     const widget = createRoot((d) => {
                         dispose = d;
 
-                        return TrayItem(item);
+                        return TrayItem(item, direction);
                     });
 
                     itemMap.set(id, { widget, dispose });
