@@ -11,9 +11,7 @@
 
   staleImages = {
     "cleanuparr" = ["cleanuparr"];
-    "forgejo" = ["runner"];
     "freshrss" = ["freshrss" "bridge.nelim.org"];
-    "gameyfin" = ["gameyfin"];
     "hauk" = ["hauk"];
     "immich" = ["immich_server" "immich_machine_learning" "immich_redis" "immich_postgres"];
     "jdownloader2" = ["jdownloader2"];
