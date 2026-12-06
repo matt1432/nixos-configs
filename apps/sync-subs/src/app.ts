@@ -211,6 +211,20 @@ const findFiles = (dir: string, suffix: string): string[] => {
 };
 
 /**
+ * Gets the part of a subtitle file name that follows its video's name,
+ * e.g. '.forced.en.srt', to keep logs short.
+ *
+ * @param srt   the path of the subtitle file
+ * @param video the path of its video file
+ * @returns the suffix of the subtitle file
+ */
+const subLabel = (srt: string, video: string): string => {
+    const stem = basename(video).replace(/\.[^.]*$/, '');
+
+    return basename(srt).slice(stem.length);
+};
+
+/**
  * Finds the video of a subtitle file by stripping its suffixes one by one,
  * e.g. 'Ep.forced.en.sdh.srt' -> 'Ep.forced.en.sdh' -> ... -> 'Ep.mkv'
  *
@@ -306,7 +320,12 @@ const helper = (
 
     if (result.status !== 0) {
         console.error(
-            result.stderr.trim().split('\n').slice(-LOG_TAIL_LINES).join('\n'),
+            result.stderr
+                .trim()
+                .split('\n')
+                .slice(-LOG_TAIL_LINES)
+                .map((line) => `      ${line}`)
+                .join('\n'),
         );
     }
 
@@ -352,7 +371,7 @@ const getTranscript = (
         .digest('hex');
     const file = join(transcriptsDir, `${name}.json`);
 
-    console.error(`Transcribing audio track ${track.index} of ${video}`);
+    console.error(`    Transcribing audio track ${track.index}`);
 
     const { status } = helper([
         'transcribe',
@@ -447,7 +466,7 @@ const syncSub = (
         const reason = rejectReason(report, sameLanguage);
 
         console.error(
-            `${reason ? 'Rejected' : 'Synced'}: ` +
+            `    ${reason ? 'Rejected' : 'Synced'}: ` +
                 `${report.segments?.length ?? 0} segment(s), ` +
                 `${report.snapped_cues ?? 0} cue(s) snapped, ` +
                 `${report.split_cues ?? 0} split`,
@@ -575,8 +594,10 @@ const sync = (state: State): void => {
         const tracks = audioTracks(video);
         const fp = videoFingerprint(video);
 
+        console.error(`\n${video}`);
+
         for (const srt of subs) {
-            console.error(`Syncing ${srt}`);
+            console.error(`  Syncing ${subLabel(srt, video)}`);
 
             const { sameLanguage, track } = pickTrack(srt, video, tracks);
             let reason: string | undefined;
@@ -593,6 +614,7 @@ const sync = (state: State): void => {
             }
 
             if (reason) {
+                console.error(`    Failed: ${reason}`);
                 console.log(`FAILED\t${srt}\t${reason}`);
             }
 

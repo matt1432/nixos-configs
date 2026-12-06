@@ -61,12 +61,14 @@ in {
         dirs=(/data/{anime,history,movies,tv})
         state="$STATE_DIRECTORY/synced.json"
 
+        echo "==> Converting mp4 files to mkv"
         # Make sure every video file is a mkv. Skip hardlinked files (e.g. still seeding)
         # since converting them would duplicate them on disk.
         while IFS= read -r -d "" file; do
           convert-mkv "mp4" "$file" </dev/null || failed+=("$file (mp4 to mkv)")
         done < <(find "''${dirs[@]}" -name '*.mp4' -links 1 -print0)
 
+        echo "==> Extracting subtitles from mkv files"
         # Export subs from mkv files. Subs are only removed from the
         # container once the file isn't hardlinked anymore.
         while IFS= read -r -d "" file; do
@@ -80,13 +82,16 @@ in {
           esac
         done < <(find "''${dirs[@]}" -name '*.mkv' -print0)
 
+        echo "==> Backing up new subtitles"
         # Keep an untouched copy of new subs before anything modifies them
         sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
           failed+=("sync-subs backup exited with an error, see journalctl -u manage-subs")
 
+        echo "==> Cleaning subtitles"
         # Remove ads and stuff in subs
         find "''${dirs[@]}" -name '*.srt' | subscleaner
 
+        echo "==> Syncing subtitles"
         # Sync subs to whisper transcripts of the audio. Only new or changed subs get synced.
         # Transcribing takes a couple of minutes per audio track so the library is done
         # over many nights.
