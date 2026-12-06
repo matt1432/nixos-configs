@@ -71,16 +71,46 @@ in {
         echo "==> Extracting subtitles from mkv files"
         # Export subs from mkv files. Subs are only removed from the
         # container once the file isn't hardlinked anymore.
-        while IFS= read -r -d "" file; do
-          rc=0
-          extract-subs "$file" "eng,fre" </dev/null || rc=$?
-
-          case "$rc" in
-            0) ;;
-            2) untagged+=("$file") ;;
-            *) failed+=("$file") ;;
+        #
+        # Reading the files is the bottleneck so every drive of the mergerfs pool gets
+        # its own worker. Workers use the paths on the drives so the subs and remuxes
+        # get written next to the videos instead of on whichever drive mergerfs picks.
+        exec 3>&1
+        while IFS=$'\t' read -r kind file; do
+          case "$kind" in
+            FAILED) failed+=("$file") ;;
+            UNTAGGED) untagged+=("$file") ;;
           esac
-        done < <(find "''${dirs[@]}" -name '*.mkv' -print0)
+        done < <(
+          for drive in ${config.fileSystems."MergerFS Data".device}; do
+            (
+              cd "$drive" || exit
+              subdirs=()
+              for dir in "''${dirs[@]#/data/}"; do
+                if [ -d "$dir" ]; then subdirs+=("$dir"); fi
+              done
+              if [ "''${#subdirs[@]}" -eq 0 ]; then exit; fi
+
+              # A full drive can't even fit the subs, let mergerfs put them on another one
+              root="$drive"
+              if [ "$(df --output=avail -B1G . | tail -1)" -lt 1 ]; then root=/data; fi
+
+              while IFS= read -r -d "" file; do
+                rc=0
+                # Its logs go to the journal, this subshell's stdout is read above
+                extract-subs "$root/$file" "eng,fre" </dev/null >&3 || rc=$?
+
+                case "$rc" in
+                  0) ;;
+                  2) printf 'UNTAGGED\t/data/%s\n' "$file" ;;
+                  *) printf 'FAILED\t/data/%s\n' "$file" ;;
+                esac
+              done < <(find "''${subdirs[@]}" -name '*.mkv' -print0)
+            ) &
+          done
+          wait
+        )
+        exec 3>&-
 
         echo "==> Backing up new subtitles"
         # Keep an untouched copy of new subs before anything modifies them

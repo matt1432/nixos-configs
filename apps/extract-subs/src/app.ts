@@ -3,7 +3,7 @@ import type { SpawnSyncOptionsWithStringEncoding } from 'child_process';
 
 import { ffprobe } from '@dropb/ffprobe';
 import { spawnSync as spawn } from 'child_process';
-import { existsSync, readFileSync, renameSync, rmSync, statSync } from 'fs';
+import { existsSync, readFileSync, renameSync, rmSync, statfsSync, statSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { ISO6393To1 } from './lang-codes';
@@ -22,6 +22,9 @@ const TEXT_CODECS = ['mov_text', 'subrip', 'text', 'webvtt'];
 
 // Stream titles are cut to this length when they go in a subtitle file name
 const MAX_TITLE_LENGTH = 60;
+
+// Free space left on the drive once the remuxed copy of a video has been written
+const MIN_FREE_SPACE = 5 * 1024 ** 3;
 
 const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
     encoding: 'utf8',
@@ -43,23 +46,25 @@ const subIndexes: number[] = [];
 let previouslyExtracted = 0;
 let videoPath: string;
 let baseName: string;
-let headerPrinted = false;
+const messages: string[] = [];
 
 /**
  * Logs a message about the video file. The path of the video is printed
  * once before its first message so the messages themselves stay short.
  *
- * @param level   the console method to use
  * @param message the message, can span multiple lines
  */
-const log = (level: 'error' | 'log' | 'warn', message: string): void => {
-    if (!headerPrinted) {
-        console.log(`\n${videoPath}`);
-        headerPrinted = true;
-    }
-
-    console[level](message.trim().split('\n').map((line) => `  ${line}`).join('\n'));
+const log = (message: string): void => {
+    messages.push(...message.trim().split('\n').map((line) => `  ${line}`));
 };
+
+// The messages are printed all at once so they don't get mixed
+// up with the ones of files processed at the same time
+process.on('exit', () => {
+    if (messages.length !== 0) {
+        process.stdout.write(`\n${videoPath}\n${messages.join('\n')}\n`);
+    }
+});
 
 /**
  * Gets the part of the name of a subtitle file that follows the name
@@ -138,7 +143,16 @@ const removeContainerSubs = (): void => {
             return;
         }
 
-        log('warn', 'Not removing subtitle streams: the file is hardlinked');
+        log('Not removing subtitle streams: the file is hardlinked');
+
+        return;
+    }
+
+    // The remux is a full copy of the video, don't fill up the drive with it
+    const { bavail, bsize } = statfsSync(dirname(videoPath));
+
+    if (bavail * bsize < statSync(videoPath).size + MIN_FREE_SPACE) {
+        log('Not removing subtitle streams: not enough free space for the remux');
 
         return;
     }
@@ -170,7 +184,7 @@ const removeContainerSubs = (): void => {
 
     if (status !== 0) {
         rmSync(tmpPath, { force: true });
-        log('error', `Failed to remove subtitle streams:\n${stderr}`);
+        log(`Failed to remove subtitle streams:\n${stderr}`);
         process.exitCode = EXIT_FAILURE;
 
         return;
@@ -178,7 +192,6 @@ const removeContainerSubs = (): void => {
 
     renameSync(tmpPath, videoPath);
     log(
-        'log',
         `Removed ${subIndexes.length} subtitle stream(s) from the container` +
         (previouslyExtracted ? ` (${previouslyExtracted} extracted on a previous run)` : ''),
     );
@@ -262,13 +275,13 @@ const saveSub = (sub: FFProbeStream): void => {
 
     if (free === undefined) {
         rmSync(tmpFile);
-        log('warn', `Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+        log(`Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
 
         return;
     }
 
     renameSync(tmpFile, fileOf(free));
-    log('log', `Extracted ${subLabel(sub, free)}`);
+    log(`Extracted ${subLabel(sub, free)}`);
     subIndexes.push(sub.index);
 };
 
@@ -291,7 +304,7 @@ const extractSubs = (subs: FFProbeStream[]): void => {
     }
 
     if (subs.length === 1) {
-        log('error', `Failed to extract ${subLabel(subs[0])}:\n${stderr}`);
+        log(`Failed to extract ${subLabel(subs[0])}:\n${stderr}`);
         process.exitCode = EXIT_FAILURE;
 
         return;
@@ -330,7 +343,7 @@ const main = async (): Promise<void> => {
     const data = await ffprobe(videoPath);
 
     if (!data?.streams) {
-        log('error', 'Couldn\'t find streams');
+        log('Couldn\'t find streams');
         process.exitCode = EXIT_FAILURE;
 
         return;
@@ -345,7 +358,7 @@ const main = async (): Promise<void> => {
     );
 
     if (untagged.length !== 0) {
-        log('warn', `Subtitle streams ${untagged.map((s) => s.index).join(', ')} have no language`);
+        log(`Subtitle streams ${untagged.map((s) => s.index).join(', ')} have no language`);
         process.exitCode = EXIT_UNTAGGED;
     }
 
@@ -359,7 +372,7 @@ const main = async (): Promise<void> => {
 if (video && languages) {
     videoPath = video;
     main().catch((e: unknown) => {
-        log('error', `Failed to process the file: ${String(e)}`);
+        log(`Failed to process the file: ${String(e)}`);
         process.exitCode = EXIT_FAILURE;
     });
 }
