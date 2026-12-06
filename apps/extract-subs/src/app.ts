@@ -1,8 +1,9 @@
 import type { FfprobeData } from '@dropb/ffprobe';
+import type { SpawnSyncOptionsWithStringEncoding } from 'child_process';
 
 import { ffprobe } from '@dropb/ffprobe';
 import { spawnSync as spawn } from 'child_process';
-import { existsSync, renameSync, rmSync, statSync } from 'fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { ISO6393To1 } from './lang-codes';
@@ -15,8 +16,9 @@ type FFProbeStream = FfprobeData['streams'][0];
 const EXIT_FAILURE = 1;
 const EXIT_UNTAGGED = 2;
 
-const SPAWN_OPTS = {
-    stdio: [process.stdin, process.stdout, process.stderr],
+const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
+    encoding: 'utf8',
+    stdio: ['ignore', 'ignore', 'pipe'],
 };
 
 /**
@@ -30,8 +32,47 @@ const languages = process.argv[3]?.split(',');
 
 // Global Vars
 const subIndexes: number[] = [];
+// Streams that were extracted on a previous run
+let previouslyExtracted = 0;
 let videoPath: string;
 let baseName: string;
+let headerPrinted = false;
+
+/**
+ * Logs a message about the video file. The path of the video is printed
+ * once before its first message so the messages themselves stay short.
+ *
+ * @param level   the console method to use
+ * @param message the message, can span multiple lines
+ */
+const log = (level: 'error' | 'log' | 'warn', message: string): void => {
+    if (!headerPrinted) {
+        console.log(`\n${videoPath}`);
+        headerPrinted = true;
+    }
+
+    console[level](message.trim().split('\n').map((line) => `  ${line}`).join('\n'));
+};
+
+/**
+ * Gets the part of the name of a subtitle file that follows the name
+ * of the video, e.g. '.forced.fr.srt', to keep logs short.
+ *
+ * @param sub the stream of the subtitles
+ * @returns the suffix of the subtitle file
+ */
+const subLabel = (sub: FFProbeStream): string =>
+    `stream ${sub.index} (${getSubPath(sub).slice(baseName.length)})`;
+
+/**
+ * Gets the path of the temporary file a sub is extracted to. It includes the
+ * stream index since streams with the same language and flags share a name.
+ *
+ * @param sub the stream of the subtitles
+ * @returns the path of the temporary file
+ */
+const getTmpPath = (sub: FFProbeStream): string =>
+    join(dirname(videoPath), `${getSubPath(sub)}.${sub.index}.tmp`);
 
 /**
  * Gets the relative path to the subtitle file of a ffmpeg stream.
@@ -65,18 +106,26 @@ const removeContainerSubs = (): void => {
     // Rewriting a hardlinked file (e.g. still seeding) would duplicate it on disk.
     // Its subs will get removed on a later run once it is the only link left.
     if (statSync(videoPath).nlink > 1) {
-        console.warn(`Not removing subtitle streams from hardlinked file ${videoPath}`);
+        if (previouslyExtracted === subIndexes.length) {
+            return;
+        }
+
+        log('warn', 'Not removing subtitle streams: the file is hardlinked');
 
         return;
     }
 
     const tmpPath = `${videoPath}.tmp`;
 
-    const { status } = spawn(
+    const { status, stderr } = spawn(
         'ffmpeg',
         [
             '-nostdin',
-            '-n',
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            // Overwrite what an interrupted run may have left behind
+            '-y',
             '-i',
             videoPath,
             '-map',
@@ -93,37 +142,133 @@ const removeContainerSubs = (): void => {
 
     if (status !== 0) {
         rmSync(tmpPath, { force: true });
-        console.error(`Failed to remove subtitle streams from ${videoPath}`);
+        log('error', `Failed to remove subtitle streams:\n${stderr}`);
         process.exitCode = EXIT_FAILURE;
 
         return;
     }
 
     renameSync(tmpPath, videoPath);
+    log(
+        'log',
+        `Removed ${subIndexes.length} subtitle stream(s) from the container` +
+        (previouslyExtracted ? ` (${previouslyExtracted} extracted on a previous run)` : ''),
+    );
 };
 
 /**
- * Extracts a sub of a video file to a subtitle file.
+ * Checks if a subtitle file holds the same subs as a freshly extracted copy.
+ * The file may have been cleaned or synced since it was extracted, in which
+ * case sync-subs keeps the untouched original next to it as `<srt>.bak`.
  *
- * @param sub the stream of the subtitles to extract
+ * @param subFile the existing subtitle file
+ * @param tmpFile the freshly extracted copy
+ * @returns if subFile was extracted from the same stream
  */
-const extractSub = (sub: FFProbeStream): void => {
-    const subFile = join(dirname(videoPath), getSubPath(sub));
+const isSameSub = (subFile: string, tmpFile: string): boolean => {
+    const extracted = readFileSync(tmpFile);
 
-    const { status } = spawn(
+    return [subFile, `${subFile}.bak`].some(
+        (file) => existsSync(file) && readFileSync(file).equals(extracted),
+    );
+};
+
+/**
+ * Extracts subtitle streams to temporary srt files in a single ffmpeg pass,
+ * since each pass has to read the whole video file.
+ *
+ * @param subs the streams of the subtitles to extract
+ * @returns the exit status and errors of ffmpeg
+ */
+const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: string } => {
+    const { status, stderr } = spawn(
         'ffmpeg',
-        ['-nostdin', '-n', '-i', videoPath, '-map', `0:${sub.index}`, subFile],
+        [
+            '-nostdin',
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-y',
+            '-i',
+            videoPath,
+            ...subs.flatMap((sub) => ['-map', `0:${sub.index}`, '-f', 'srt', getTmpPath(sub)]),
+        ],
         SPAWN_OPTS,
     );
 
-    // Only strip the stream from the container if we have a copy of it
-    if (status === 0 || existsSync(subFile)) {
+    if (status !== 0) {
+        subs.forEach((sub) => {
+            rmSync(getTmpPath(sub), { force: true });
+        });
+    }
+
+    return { status, stderr };
+};
+
+/**
+ * Moves a freshly extracted sub to its subtitle file.
+ *
+ * The stream is only marked for removal from the container once we
+ * know a copy of it exists: an existing subtitle file with the same
+ * name (an external download, or another stream of the same language
+ * and flags) is never overwritten nor taken for this stream.
+ *
+ * @param sub the stream of the extracted subtitles
+ */
+const saveSub = (sub: FFProbeStream): void => {
+    const subFile = join(dirname(videoPath), getSubPath(sub));
+    const tmpFile = getTmpPath(sub);
+
+    if (!existsSync(subFile)) {
+        renameSync(tmpFile, subFile);
+        log('log', `Extracted ${subLabel(sub)}`);
         subIndexes.push(sub.index);
+
+        return;
     }
-    else {
-        console.error(`Failed to extract stream ${sub.index} of ${videoPath}`);
+
+    // Already extracted on a previous run (e.g. the video was still hardlinked)
+    if (isSameSub(subFile, tmpFile)) {
+        rmSync(tmpFile);
+        previouslyExtracted++;
+        subIndexes.push(sub.index);
+
+        return;
+    }
+
+    rmSync(tmpFile);
+    log('warn', `Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+};
+
+/**
+ * Extracts subs of a video file to subtitle files.
+ *
+ * @param subs the streams of the subtitles to extract
+ */
+const extractSubs = (subs: FFProbeStream[]): void => {
+    if (subs.length === 0) {
+        return;
+    }
+
+    const { status, stderr } = runExtraction(subs);
+
+    if (status === 0) {
+        subs.forEach(saveSub);
+
+        return;
+    }
+
+    if (subs.length === 1) {
+        log('error', `Failed to extract ${subLabel(subs[0])}:\n${stderr}`);
         process.exitCode = EXIT_FAILURE;
+
+        return;
     }
+
+    // Find out which stream ffmpeg choked on so the others still get extracted
+    subs.forEach((sub) => {
+        extractSubs([sub]);
+    });
 };
 
 /**
@@ -134,24 +279,14 @@ const extractSub = (sub: FFProbeStream): void => {
  * @param streams the streams
  * @returns the streams that represent subtitles
  */
-const findSubs = (lang: string, streams: FFProbeStream[]): FFProbeStream[] => {
-    const subs = streams.filter(
+const findSubs = (lang: string, streams: FFProbeStream[]): FFProbeStream[] =>
+    streams.filter(
         (s) =>
-            s.tags?.language &&
-            s.tags.language === lang &&
-            s.codec_type === 'subtitle',
+            s.tags?.language === lang &&
+            s.codec_type === 'subtitle' &&
+            // Image based subs (PGS) can't be converted to srt
+            s.codec_name !== 'hdmv_pgs_subtitle',
     );
-
-    const pgs = subs.filter((s) => s.codec_name === 'hdmv_pgs_subtitle');
-
-    // If we only have PGS subs, warn user
-    if (pgs.length === subs.length) {
-        console.warn(`No SRT subtitle tracks were found for ${lang}`);
-    }
-
-    // Remove PGS streams from subs
-    return subs.filter((s) => s.codec_name !== 'hdmv_pgs_subtitle');
-};
 
 const main = async (): Promise<void> => {
     // Get rid of video extension
@@ -164,7 +299,7 @@ const main = async (): Promise<void> => {
     const data = await ffprobe(videoPath);
 
     if (!data?.streams) {
-        console.error(`Couldn't find streams in ${videoPath}`);
+        log('error', 'Couldn\'t find streams');
         process.exitCode = EXIT_FAILURE;
 
         return;
@@ -179,28 +314,12 @@ const main = async (): Promise<void> => {
     );
 
     if (untagged.length !== 0) {
-        console.warn(
-            `Subtitle streams ${untagged.map((s) => s.index).join(', ')} ` +
-            `of ${videoPath} have no language`,
-        );
+        log('warn', `Subtitle streams ${untagged.map((s) => s.index).join(', ')} have no language`);
         process.exitCode = EXIT_UNTAGGED;
     }
 
-    // Check for languages wanted
-    languages.forEach((lang) => {
-        const subs = findSubs(lang, data.streams);
-
-        if (subs.length === 0) {
-            console.warn(`No subtitle tracks were found for ${lang}`);
-
-            return;
-        }
-
-        // Extract all subs
-        subs.forEach((sub) => {
-            extractSub(sub);
-        });
-    });
+    // Extract the subs of every wanted language at once
+    extractSubs(languages.flatMap((lang) => findSubs(lang, data.streams)));
 
     removeContainerSubs();
 };
@@ -209,7 +328,7 @@ const main = async (): Promise<void> => {
 if (video && languages) {
     videoPath = video;
     main().catch((e: unknown) => {
-        console.error(`Failed to process ${videoPath}:`, e);
+        log('error', `Failed to process the file: ${String(e)}`);
         process.exitCode = EXIT_FAILURE;
     });
 }
