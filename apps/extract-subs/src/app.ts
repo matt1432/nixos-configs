@@ -20,6 +20,9 @@ const EXIT_UNTAGGED = 2;
 // with typesetting for signs) and image based ones (e.g. PGS) stay in the container.
 const TEXT_CODECS = ['mov_text', 'subrip', 'text', 'webvtt'];
 
+// Stream titles are cut to this length when they go in a subtitle file name
+const MAX_TITLE_LENGTH = 60;
+
 const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
     encoding: 'utf8',
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -62,11 +65,12 @@ const log = (level: 'error' | 'log' | 'warn', message: string): void => {
  * Gets the part of the name of a subtitle file that follows the name
  * of the video, e.g. '.forced.fr.srt', to keep logs short.
  *
- * @param sub the stream of the subtitles
+ * @param sub   the stream of the subtitles
+ * @param title the title to put in the name of the subtitle file, see getSubPath
  * @returns the suffix of the subtitle file
  */
-const subLabel = (sub: FFProbeStream): string =>
-    `stream ${sub.index} (${getSubPath(sub).slice(baseName.length)})`;
+const subLabel = (sub: FFProbeStream, title = ''): string =>
+    `stream ${sub.index} (${getSubPath(sub, title).slice(baseName.length)})`;
 
 /**
  * Gets the path of the temporary file a sub is extracted to. It includes the
@@ -81,19 +85,39 @@ const getTmpPath = (sub: FFProbeStream): string =>
 /**
  * Gets the relative path to the subtitle file of a ffmpeg stream.
  *
- * @param sub the stream of the subtitles to extract
+ * @param sub   the stream of the subtitles to extract
+ * @param title a title to tell apart subtitle files that would share
+ *              a name, e.g. 'Ep.[Group].en.srt', empty for none
  * @returns the path of the subtitle file
  */
-const getSubPath = (sub: FFProbeStream): string => {
+const getSubPath = (sub: FFProbeStream, title = ''): string => {
     const language = ISO6393To1.get(sub.tags.language ?? '');
+
+    const titlePart = title ? `.${title}` : '';
 
     const forced = sub.disposition?.forced === 0 ? '' : '.forced';
 
     const hearingImpaired =
         sub.disposition?.hearing_impaired === 0 ? '' : '.sdh';
 
-    return `${baseName}${forced}.${language}${hearingImpaired}.srt`;
+    return `${baseName}${titlePart}${forced}.${language}${hearingImpaired}.srt`;
 };
+
+/**
+ * Gets the title of a stream in a form that can go in a file name. Dots
+ * separate the parts of subtitle file names (language, flags...) for
+ * Jellyfin and sync-subs, so they can't be part of the title.
+ *
+ * @param sub the stream of the subtitles
+ * @returns the title, empty if the stream has none
+ */
+const getTitle = (sub: FFProbeStream): string =>
+    (sub.tags?.title ?? '')
+        .replace(/[./\\\0]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, MAX_TITLE_LENGTH)
+        .trim();
 
 /**
  * Removes all subtitles streams from the video file.
@@ -212,27 +236,21 @@ const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: 
 /**
  * Moves a freshly extracted sub to its subtitle file.
  *
- * The stream is only marked for removal from the container once we
- * know a copy of it exists: an existing subtitle file with the same
- * name (an external download, or another stream of the same language
- * and flags) is never overwritten nor taken for this stream.
+ * An existing subtitle file with the same name (an external download, or
+ * another stream of the same language and flags) is never overwritten:
+ * the sub gets the title of its stream in its name instead, e.g.
+ * 'Ep.[Group].en.srt'. The stream is only marked for removal from
+ * the container once we know a copy of it exists.
  *
  * @param sub the stream of the extracted subtitles
  */
 const saveSub = (sub: FFProbeStream): void => {
-    const subFile = join(dirname(videoPath), getSubPath(sub));
     const tmpFile = getTmpPath(sub);
-
-    if (!existsSync(subFile)) {
-        renameSync(tmpFile, subFile);
-        log('log', `Extracted ${subLabel(sub)}`);
-        subIndexes.push(sub.index);
-
-        return;
-    }
+    const titles = [...new Set(['', getTitle(sub)])];
+    const fileOf = (title: string): string => join(dirname(videoPath), getSubPath(sub, title));
 
     // Already extracted on a previous run (e.g. the video was still hardlinked)
-    if (isSameSub(subFile, tmpFile)) {
+    if (titles.some((title) => existsSync(fileOf(title)) && isSameSub(fileOf(title), tmpFile))) {
         rmSync(tmpFile);
         previouslyExtracted++;
         subIndexes.push(sub.index);
@@ -240,8 +258,18 @@ const saveSub = (sub: FFProbeStream): void => {
         return;
     }
 
-    rmSync(tmpFile);
-    log('warn', `Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+    const free = titles.find((title) => !existsSync(fileOf(title)));
+
+    if (free === undefined) {
+        rmSync(tmpFile);
+        log('warn', `Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+
+        return;
+    }
+
+    renameSync(tmpFile, fileOf(free));
+    log('log', `Extracted ${subLabel(sub, free)}`);
+    subIndexes.push(sub.index);
 };
 
 /**
