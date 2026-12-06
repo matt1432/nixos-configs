@@ -29,8 +29,8 @@ in {
   ];
 
   systemd = {
-    services.manage-subs = {
-      onFailure = ["manage-subs-failure.service"];
+    services.manage-library = {
+      onFailure = ["manage-library-failure.service"];
 
       serviceConfig = {
         User = mainUser;
@@ -38,14 +38,14 @@ in {
 
         # Keeps track of which subtitles have already been synced, the
         # cached transcripts and the whisper models
-        StateDirectory = "manage-subs";
+        StateDirectory = "manage-library";
 
         # Syncing the whole library takes a while so don't get in the way of anything else
         Nice = 19;
         IOSchedulingClass = "idle";
       };
 
-      environment.HF_HOME = "/var/lib/manage-subs/models";
+      environment.HF_HOME = "/var/lib/manage-library/models";
 
       path = [
         convert-mkv
@@ -85,7 +85,7 @@ in {
         echo "==> Backing up new subtitles"
         # Keep an untouched copy of new subs before anything modifies them
         sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
-          failed+=("sync-subs backup exited with an error, see journalctl -u manage-subs")
+          failed+=("sync-subs backup exited with an error, see journalctl -u manage-library")
 
         echo "==> Cleaning subtitles"
         # Remove ads and stuff in subs
@@ -100,11 +100,11 @@ in {
             failed+=("$file (sync: $reason)")
           fi
         done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
-        wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-subs")
+        wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-library")
 
         if [ "''${#failed[@]}" -ne 0 ]; then
           printf '%s\n' "''${failed[@]#/data/}" |
-            ntfy-notify "manage-subs failed on ''${#failed[@]} file(s)" "warning,clapper"
+            ntfy-notify "manage-library failed on ''${#failed[@]} file(s)" "warning,clapper"
         fi
 
         if [ "''${#untagged[@]}" -ne 0 ]; then
@@ -114,18 +114,18 @@ in {
       '';
     };
 
-    services.manage-subs-failure = {
+    services.manage-library-failure = {
       path = [ntfy-notify];
       serviceConfig.Type = "oneshot";
       script = ''
-        echo "See: journalctl -u manage-subs" |
-          ntfy-notify "manage-subs crashed" "rotating_light,clapper"
+        echo "See: journalctl -u manage-library" |
+          ntfy-notify "manage-library crashed" "rotating_light,clapper"
       '';
     };
 
-    timers.manage-subs = {
+    timers.manage-library = {
       wantedBy = ["timers.target"];
-      partOf = ["manage-subs.service"];
+      partOf = ["manage-library.service"];
       timerConfig.OnCalendar = ["0:00:00"];
     };
   };

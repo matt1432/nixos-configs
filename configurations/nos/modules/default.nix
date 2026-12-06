@@ -9,6 +9,6 @@
     ./mergerfs
     ./smartd
     ./snapraid
-    ./subtitles
+    ./library
   ];
 }
