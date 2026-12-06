@@ -30,12 +30,6 @@
       repo = "bat";
       type = "github";
     };
-    bazarr-bulk = {
-      inputs.nixpkgs.follows = "nixpkgs";
-      owner = "mateoradman";
-      repo = "bazarr-bulk";
-      type = "github";
-    };
     chaotic = {
       inputs = {
         home-manager.follows = "home-manager";

@@ -4,13 +4,12 @@
   mainUser,
   pkgs,
   ...
-} @ extraArgs: let
+}: let
   inherit (lib) getExe;
   inherit (pkgs.appsPackages) extract-subs sync-subs;
   inherit (pkgs.selfPackages) subscleaner;
 
   convert-mkv = pkgs.callPackage ./convert.nix {};
-  bazarr-bulk = pkgs.callPackage ./syncing.nix ({} // extraArgs);
 
   hostName = config.networking.hostName;
 
@@ -26,7 +25,6 @@
   '';
 in {
   environment.systemPackages = [
-    bazarr-bulk
     sync-subs
   ];
 

@@ -177,11 +177,6 @@ let
       repo = "Jellyfin-Auto-Collections";
     };
 
-    bazarr-bulk = mkInput {
-      owner = "mateoradman";
-      repo = "bazarr-bulk";
-    };
-
     kapowarr-react = mkInput {
       owner = "matt1432";
       repo = "KapowarrReact";

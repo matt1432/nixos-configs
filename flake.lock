@@ -108,26 +108,6 @@
         "type": "github"
       }
     },
-    "bazarr-bulk": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1762150326,
-        "narHash": "sha256-2/p8LGsEhWZFxmsj/IvMjPVlbRlrIKBcPBWlF6CfVEk=",
-        "owner": "mateoradman",
-        "repo": "bazarr-bulk",
-        "rev": "3fb2dd3f7173ee580ac9c55d12f17d220a9f48bc",
-        "type": "github"
-      },
-      "original": {
-        "owner": "mateoradman",
-        "repo": "bazarr-bulk",
-        "type": "github"
-      }
-    },
     "bdwgc": {
       "flake": false,
       "locked": {
@@ -1683,7 +1663,6 @@
         "alive-server-src": "alive-server-src",
         "astal": "astal",
         "bat-theme-src": "bat-theme-src",
-        "bazarr-bulk": "bazarr-bulk",
         "chaotic": "chaotic",
         "claude-desktop": "claude-desktop",
         "determinate-nix": [
