@@ -16,6 +16,10 @@ type FFProbeStream = FfprobeData['streams'][0];
 const EXIT_FAILURE = 1;
 const EXIT_UNTAGGED = 2;
 
+// Subtitle codecs that convert to srt without losing anything. Styled subs (e.g. ASS,
+// with typesetting for signs) and image based ones (e.g. PGS) stay in the container.
+const TEXT_CODECS = ['mov_text', 'subrip', 'text', 'webvtt'];
+
 const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
     encoding: 'utf8',
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -284,8 +288,7 @@ const findSubs = (lang: string, streams: FFProbeStream[]): FFProbeStream[] =>
         (s) =>
             s.tags?.language === lang &&
             s.codec_type === 'subtitle' &&
-            // Image based subs (PGS) can't be converted to srt
-            s.codec_name !== 'hdmv_pgs_subtitle',
+            TEXT_CODECS.includes(s.codec_name ?? ''),
     );
 
 const main = async (): Promise<void> => {
@@ -309,7 +312,7 @@ const main = async (): Promise<void> => {
     const untagged = data.streams.filter(
         (s) =>
             s.codec_type === 'subtitle' &&
-            s.codec_name !== 'hdmv_pgs_subtitle' &&
+            TEXT_CODECS.includes(s.codec_name ?? '') &&
             (!s.tags?.language || s.tags.language === 'und'),
     );
 
