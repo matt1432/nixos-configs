@@ -10,6 +10,7 @@
   inherit (pkgs.selfPackages) subscleaner;
 
   convert-mkv = pkgs.callPackage ./convert.nix {};
+  fix-mkv-seek = pkgs.callPackage ./fix-mkv-seek {};
 
   hostName = config.networking.hostName;
 
@@ -50,6 +51,7 @@ in {
       path = [
         convert-mkv
         extract-subs
+        fix-mkv-seek
         ntfy-notify
         subscleaner
         sync-subs
@@ -111,6 +113,18 @@ in {
           wait
         )
         exec 3>&-
+
+        echo "==> Fixing mkv files that can't be seeked in on Android TV"
+        # Remux mkv files whose seek index isn't listed at the start of the file, which
+        # ExoPlayer needs to seek when direct playing. Runs after the steps above since
+        # they rewrite files. Also turns mp4 files with a .mkv extension into real mkv files.
+        while IFS=$'\t' read -r kind file reason; do
+          case "$kind" in
+            FAILED) failed+=("$file (seek fix: $reason)") ;;
+            NOT_MKV) convert-mkv "mkv" "$file" </dev/null || failed+=("$file (mp4 named mkv to mkv)") ;;
+          esac
+        done < <(fix-mkv-seek --state "$STATE_DIRECTORY/seek-checked.json" "''${dirs[@]}" </dev/null)
+        wait "$!" || failed+=("fix-mkv-seek exited with an error, see journalctl -u manage-library")
 
         echo "==> Backing up new subtitles"
         # Keep an untouched copy of new subs before anything modifies them
