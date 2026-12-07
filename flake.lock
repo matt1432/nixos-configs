@@ -1004,11 +1004,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795138296,
-        "narHash": "sha256-lStOZ0fH575DePtUbIl+88el9kRfFWuJFdEIjS7sY5g=",
+        "lastModified": 1796600292,
+        "narHash": "sha256-7zVmJoy6a6USpJnrcyifk3TBP7MYPtUWMXH2J5x4KqM=",
         "owner": "matt1432",
         "repo": "KapowarrReact",
-        "rev": "2de481398fe9019014c9b62ed1908afd9799359f",
+        "rev": "5fd3d64f82d5583f2aed04bffada5502b3afb213",
         "type": "github"
       },
       "original": {
