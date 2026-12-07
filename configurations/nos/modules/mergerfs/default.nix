@@ -1,8 +1,22 @@
-{pkgs, ...}: let
+{
+  lib,
+  pkgs,
+  ...
+}: let
+  inherit (lib) mkOptionDefault;
+
   fsPkgs = builtins.attrValues {inherit (pkgs) mergerfs cifs-utils;};
 in {
   system.fsPackages = fsPkgs;
   environment.systemPackages = fsPkgs;
+
+  # Don't make updatedb walk the whole array every hour,
+  # through the drives and again through mergerfs
+  services.locate = {
+    # mkOptionDefault adds to the default list instead of replacing it
+    pruneFS = mkOptionDefault ["fuse.mergerfs"];
+    prunePaths = ["/mnt/drives"];
+  };
 
   fileSystems = {
     "MergerFS Data" = {

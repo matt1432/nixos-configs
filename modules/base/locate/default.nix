@@ -44,7 +44,7 @@ in {
       wantedBy = ["timers.target"];
       timerConfig = {
         Unit = "locate.service";
-        OnCalendar = "*-*-* *:0/10:50"; # Every 10 minutes
+        OnCalendar = "hourly";
       };
     };
 
