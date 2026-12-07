@@ -21,6 +21,10 @@ in {
   services.snapraid = {
     enable = true;
 
+    # Right after manage-library (00:00, stopped after 6h) to protect what it changed.
+    # It waits for the sync if it overruns, so they never run at the same time.
+    sync.interval = "06:00";
+
     dataDisks = listToAttrs (attrValues (mapAttrs (n: fs: {
         name = substring 0 2 n;
         value = fs.mountPoint;

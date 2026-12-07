@@ -44,6 +44,10 @@ in {
         # Syncing the whole library takes a while so don't get in the way of anything else
         Nice = 19;
         IOSchedulingClass = "idle";
+
+        # Be done before the snapraid sync at 06:00. Stopping it is safe since files
+        # are only replaced once their remux is complete.
+        RuntimeMaxSec = "6h";
       };
 
       environment.HF_HOME = "/var/lib/manage-library/models";
@@ -58,6 +62,12 @@ in {
       ];
 
       script = ''
+        # Don't rewrite files in the array while snapraid-sync is running
+        # (it's a oneshot so it stays activating for the whole sync)
+        while [ "$(${pkgs.systemd}/bin/systemctl show -P ActiveState snapraid-sync)" = activating ]; do
+          sleep 60
+        done
+
         failed=()
         untagged=()
         dirs=(/data/{anime,history,movies,tv})
@@ -162,6 +172,11 @@ in {
       path = [ntfy-notify];
       serviceConfig.Type = "oneshot";
       script = ''
+        # Hitting RuntimeMaxSec is expected, the next run picks up where it stopped
+        if [ "$(${pkgs.systemd}/bin/systemctl show -P Result manage-library)" = timeout ]; then
+          exit 0
+        fi
+
         echo "See: journalctl -u manage-library" |
           ntfy-notify "manage-library crashed" "rotating_light,clapper"
       '';
