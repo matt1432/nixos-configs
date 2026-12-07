@@ -44,6 +44,7 @@ in {
       "*.unrecoverable"
       "/tmp/"
       "/lost+found/"
+      "/downloads/"
       ".AppleDouble"
       "._AppleDouble"
       ".DS_Store"
