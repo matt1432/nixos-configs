@@ -43,6 +43,10 @@ in {
       ["/var/snapraid.content"]
       ++ map (fs: "${fs.mountPoint}/content") (attrValues dataDrives);
 
+    extraConfig = ''
+      autosave 500
+    '';
+
     exclude = [
       "*.bak"
       "*.unrecoverable"
@@ -59,5 +63,15 @@ in {
       ".Trashes"
       ".AppleDB"
     ];
+  };
+
+  systemd.services = let
+    longRunning = {
+      restartIfChanged = false;
+      serviceConfig.TimeoutStopSec = "10min";
+    };
+  in {
+    snapraid-sync = longRunning;
+    snapraid-scrub = longRunning;
   };
 }
