@@ -124,37 +124,45 @@ in {
         )
         exec 3>&-
 
-        echo "==> Fixing mkv files that can't be seeked in on Android TV"
-        # Remux mkv files whose seek index isn't listed at the start of the file, which
-        # ExoPlayer needs to seek when direct playing. Runs after the steps above since
-        # they rewrite files. Also turns mp4 files with a .mkv extension into real mkv files.
-        while IFS=$'\t' read -r kind file reason; do
-          case "$kind" in
-            FAILED) failed+=("$file (seek fix: $reason)") ;;
-            NOT_MKV) convert-mkv "mkv" "$file" </dev/null || failed+=("$file (mp4 named mkv to mkv)") ;;
-          esac
-        done < <(fix-mkv-seek --state "$STATE_DIRECTORY/seek-checked.json" "''${dirs[@]}" </dev/null)
-        wait "$!" || failed+=("fix-mkv-seek exited with an error, see journalctl -u manage-library")
+        # TODO: The subtitle extraction above is taking a very long time and the steps
+        # below haven't run yet. They're disabled until extraction is done so I can be
+        # there to test them in case anything goes wrong.
+        #
+        # TODO: Once they're back, add back the "Generate Trickplay Images" trigger in
+        # Jellyfin: Daily at 07:00 (after manage-library, which starts at 00:00 and is
+        # stopped after 6h).
 
-        echo "==> Backing up new subtitles"
-        # Keep an untouched copy of new subs before anything modifies them
-        sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
-          failed+=("sync-subs backup exited with an error, see journalctl -u manage-library")
-
-        echo "==> Cleaning subtitles"
-        # Remove ads and stuff in subs
-        find "''${dirs[@]}" -name '*.srt' | subscleaner
-
-        echo "==> Syncing subtitles"
-        # Sync subs to whisper transcripts of the audio. Only new or changed subs get synced.
-        # Transcribing takes a couple of minutes per audio track so the library is done
-        # over many nights.
-        while IFS=$'\t' read -r kind file reason; do
-          if [ "$kind" = FAILED ]; then
-            failed+=("$file (sync: $reason)")
-          fi
-        done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
-        wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-library")
+        # echo "==> Fixing mkv files that can't be seeked in on Android TV"
+        # # Remux mkv files whose seek index isn't listed at the start of the file, which
+        # # ExoPlayer needs to seek when direct playing. Runs after the steps above since
+        # # they rewrite files. Also turns mp4 files with a .mkv extension into real mkv files.
+        # while IFS=$'\t' read -r kind file reason; do
+        #   case "$kind" in
+        #     FAILED) failed+=("$file (seek fix: $reason)") ;;
+        #     NOT_MKV) convert-mkv "mkv" "$file" </dev/null || failed+=("$file (mp4 named mkv to mkv)") ;;
+        #   esac
+        # done < <(fix-mkv-seek --state "$STATE_DIRECTORY/seek-checked.json" "''${dirs[@]}" </dev/null)
+        # wait "$!" || failed+=("fix-mkv-seek exited with an error, see journalctl -u manage-library")
+        #
+        # echo "==> Backing up new subtitles"
+        # # Keep an untouched copy of new subs before anything modifies them
+        # sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
+        #   failed+=("sync-subs backup exited with an error, see journalctl -u manage-library")
+        #
+        # echo "==> Cleaning subtitles"
+        # # Remove ads and stuff in subs
+        # find "''${dirs[@]}" -name '*.srt' | subscleaner
+        #
+        # echo "==> Syncing subtitles"
+        # # Sync subs to whisper transcripts of the audio. Only new or changed subs get synced.
+        # # Transcribing takes a couple of minutes per audio track so the library is done
+        # # over many nights.
+        # while IFS=$'\t' read -r kind file reason; do
+        #   if [ "$kind" = FAILED ]; then
+        #     failed+=("$file (sync: $reason)")
+        #   fi
+        # done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
+        # wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-library")
 
         if [ "''${#failed[@]}" -ne 0 ]; then
           printf '%s\n' "''${failed[@]#/data/}" |
