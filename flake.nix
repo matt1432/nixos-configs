@@ -40,15 +40,6 @@
       repo = "nyx";
       type = "github";
     };
-    claude-desktop = {
-      inputs = {
-        flake-parts.follows = "flake-parts";
-        nixpkgs.follows = "nixpkgs";
-      };
-      owner = "aaddrick";
-      repo = "claude-desktop-debian";
-      type = "github";
-    };
     determinate-nix.follows = "nix-eval-jobs/nix";
     docker-compose = {
       owner = "matt1432";
@@ -221,6 +212,16 @@
       flake = false;
       owner = "libratbag";
       repo = "libratbag";
+      type = "github";
+    };
+    llm-agents = {
+      inputs = {
+        flake-parts.follows = "flake-parts";
+        nixpkgs.follows = "nixpkgs";
+        systems.follows = "systems";
+      };
+      owner = "numtide";
+      repo = "llm-agents.nix";
       type = "github";
     };
     minix = {

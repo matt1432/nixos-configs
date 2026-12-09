@@ -149,9 +149,9 @@ let
   };
 
   ouesselInputs = {
-    claude-desktop = mkInput {
-      owner = "aaddrick";
-      repo = "claude-desktop-debian";
+    llm-agents = mkInput {
+      owner = "numtide";
+      repo = "llm-agents.nix";
     };
   };
 
