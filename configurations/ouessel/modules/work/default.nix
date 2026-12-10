@@ -47,7 +47,6 @@ in {
         (pkgs)
         amazon-ecr-credential-helper
         awscli2
-        claude-code
         gcc
         gnumake
         jira-cli-go
@@ -108,6 +107,34 @@ in {
         programs.bash.bashrcExtra = ''
           source ~/.landr.sh
         '';
+
+        programs.claude-code = {
+          enable = true;
+          package = pkgs.llm-agents.claude-code;
+          context = ./config/CLAUDE.md;
+          settings = {
+            disableClaudeAiConnectors = true;
+            disableBundledSkills = true;
+            disableWorkflows = true;
+            disableArtifact = true;
+            statusLine = {
+              type = "command";
+              command = "bash -c 'command -v npx >/dev/null || . \"$HOME/.nvm/nvm.sh\"; npx -y ccstatusline@latest'";
+              refreshInterval = 60;
+            };
+            promptSuggestionEnabled = false;
+            awaySummaryEnabled = false;
+            theme = "dark";
+            autoMemoryEnabled = false;
+            permissions.allow = [
+              "Bash(jira issue view:*)"
+              "Bash(jira issue list:*)"
+              "Bash(jira sprint list:*)"
+              "Bash(jira project list:*)"
+              "Bash(jira me)"
+            ];
+          };
+        };
 
         programs.gh = {
           enable = true;
