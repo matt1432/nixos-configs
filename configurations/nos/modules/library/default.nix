@@ -110,7 +110,7 @@ in {
               while IFS= read -r -d "" file; do
                 rc=0
                 # Its logs go to the journal, this subshell's stdout is read above
-                extract-subs "$root/$file" "eng,fre" </dev/null >&3 || rc=$?
+                extract-subs "$root/$file" "eng,fre" "$STATE_DIRECTORY/kept-subs.tsv" </dev/null >&3 || rc=$?
 
                 case "$rc" in
                   0) ;;

@@ -1,9 +1,18 @@
 import type { FfprobeData } from '@dropb/ffprobe';
 import type { SpawnSyncOptionsWithStringEncoding } from 'child_process';
+import type { Stats } from 'fs';
 
 import { ffprobe } from '@dropb/ffprobe';
 import { spawnSync as spawn } from 'child_process';
-import { existsSync, readFileSync, renameSync, rmSync, statfsSync, statSync } from 'fs';
+import {
+    appendFileSync,
+    existsSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    statfsSync,
+    statSync,
+} from 'fs';
 import { dirname, join } from 'path';
 
 import { ISO6393To1 } from './lang-codes';
@@ -36,9 +45,13 @@ const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
  *
  * @param videoPath the video file from which we want to extract the subtitles
  * @param languages a comma-separated list of languages (3 letters) to sync the subtitles
+ * @param keptFile  optional, a file that remembers which streams were kept in the
+ *                  container because a different subtitle file had their name, so
+ *                  later runs don't have to read the whole video again to find out
  */
 const video = process.argv[2];
 const languages = process.argv[3]?.split(',');
+const keptFile = process.argv[4];
 
 // Global Vars
 const subIndexes: number[] = [];
@@ -46,6 +59,8 @@ const subIndexes: number[] = [];
 let previouslyExtracted = 0;
 let videoPath: string;
 let baseName: string;
+// The video's links, size and mtime, read once before anything rewrites it
+let videoStat: Stats;
 const messages: string[] = [];
 
 /**
@@ -138,7 +153,7 @@ const removeContainerSubs = (): void => {
 
     // Rewriting a hardlinked file (e.g. still seeding) would duplicate it on disk.
     // Its subs will get removed on a later run once it is the only link left.
-    if (statSync(videoPath).nlink > 1) {
+    if (isHardlinked()) {
         if (previouslyExtracted === subIndexes.length) {
             return;
         }
@@ -215,6 +230,72 @@ const isSameSub = (subFile: string, tmpFile: string): boolean => {
 };
 
 /**
+ * Gets the subtitle files a sub can be saved to, in order of preference:
+ * the plain name, then one with the title of its stream.
+ *
+ * @param sub the stream of the subtitles
+ * @returns the titles to put in the name and the matching file paths
+ */
+const candidateFiles = (sub: FFProbeStream): { title: string; file: string }[] =>
+    [...new Set(['', getTitle(sub)])].map((title) => ({
+        title,
+        file: join(dirname(videoPath), getSubPath(sub, title)),
+    }));
+
+/**
+ * @returns if the video has other hardlinks (e.g. it's still seeding)
+ */
+const isHardlinked = (): boolean => videoStat.nlink > 1;
+
+/**
+ * Gets the line identifying a stream in the kept file. It includes the size and
+ * mtime of the video so a stream is looked at again once the video changes.
+ *
+ * @param sub the stream of the subtitles
+ * @returns the line, without a newline
+ */
+const keptKey = (sub: FFProbeStream): string =>
+    [videoPath, videoStat.size, videoStat.mtimeMs, sub.index].join('\t');
+
+/**
+ * Reads the streams that were kept in the container on previous runs.
+ *
+ * @returns the lines of the kept file
+ */
+const readKept = (): Set<string> =>
+    new Set(keptFile && existsSync(keptFile) ? readFileSync(keptFile, 'utf8').split('\n') : []);
+
+/**
+ * Remembers that a stream was kept in the container. Workers processing other
+ * videos append to the same file, which is safe since each line is a single
+ * small write to a file opened in append mode.
+ *
+ * @param sub the stream of the subtitles
+ */
+const rememberKept = (sub: FFProbeStream): void => {
+    if (keptFile) {
+        appendFileSync(keptFile, `${keptKey(sub)}\n`);
+    }
+};
+
+/**
+ * Checks if extracting a sub could change anything, without reading the whole
+ * video like an extraction does. When every name it could be saved to is taken,
+ * it's only extracted to compare it with those files, and that's pointless if:
+ *  - the video is hardlinked: its streams can't be removed from the container
+ *    for now anyway, whether the sub turns out to have been extracted before or not.
+ *  - a previous run already found it differs from those files (and the video
+ *    hasn't changed since).
+ *
+ * @param sub  the stream of the subtitles
+ * @param kept the streams that were kept in the container on previous runs
+ * @returns if extracting the sub can't change anything
+ */
+const isPointless = (sub: FFProbeStream, kept: Set<string>): boolean =>
+    candidateFiles(sub).every(({ file }) => existsSync(file)) &&
+    (isHardlinked() || kept.has(keptKey(sub)));
+
+/**
  * Extracts subtitle streams to temporary srt files in a single ffmpeg pass,
  * since each pass has to read the whole video file.
  *
@@ -259,11 +340,10 @@ const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: 
  */
 const saveSub = (sub: FFProbeStream): void => {
     const tmpFile = getTmpPath(sub);
-    const titles = [...new Set(['', getTitle(sub)])];
-    const fileOf = (title: string): string => join(dirname(videoPath), getSubPath(sub, title));
+    const candidates = candidateFiles(sub);
 
     // Already extracted on a previous run (e.g. the video was still hardlinked)
-    if (titles.some((title) => existsSync(fileOf(title)) && isSameSub(fileOf(title), tmpFile))) {
+    if (candidates.some(({ file }) => existsSync(file) && isSameSub(file, tmpFile))) {
         rmSync(tmpFile);
         previouslyExtracted++;
         subIndexes.push(sub.index);
@@ -271,17 +351,18 @@ const saveSub = (sub: FFProbeStream): void => {
         return;
     }
 
-    const free = titles.find((title) => !existsSync(fileOf(title)));
+    const free = candidates.find(({ file }) => !existsSync(file));
 
     if (free === undefined) {
         rmSync(tmpFile);
         log(`Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+        rememberKept(sub);
 
         return;
     }
 
-    renameSync(tmpFile, fileOf(free));
-    log(`Extracted ${subLabel(sub, free)}`);
+    renameSync(tmpFile, free.file);
+    log(`Extracted ${subLabel(sub, free.title)}`);
     subIndexes.push(sub.index);
 };
 
@@ -362,8 +443,17 @@ const main = async (): Promise<void> => {
         process.exitCode = EXIT_UNTAGGED;
     }
 
-    // Extract the subs of every wanted language at once
-    extractSubs(languages.flatMap((lang) => findSubs(lang, data.streams)));
+    videoStat = statSync(videoPath);
+    const kept = readKept();
+
+    // Extract the subs of every wanted language at once, leaving out the ones
+    // whose extraction can't change anything so the video doesn't get read for
+    // nothing (which is skipped entirely when none are left)
+    extractSubs(
+        languages
+            .flatMap((lang) => findSubs(lang, data.streams))
+            .filter((sub) => !isPointless(sub, kept)),
+    );
 
     removeContainerSubs();
 };
