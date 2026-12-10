@@ -90,6 +90,10 @@ in {
     };
   };
 
+  # Claude Desktop's bubblewrap sandbox maps only the user's uid, so the root-owned systemd file this
+  # option includes in /etc/ssh/ssh_config shows up as owned by nobody, and ssh refuses to run there.
+  programs.ssh.systemd-ssh-proxy.enable = false;
+
   home-manager.users.${mainUser} = {
     imports = [
       ({
