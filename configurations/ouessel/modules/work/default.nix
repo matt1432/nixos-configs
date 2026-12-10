@@ -7,14 +7,14 @@
 }: let
   inherit (lib) attrValues mkForce;
 
-  llmAgentsPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-
   dotnet-combined = with pkgs.dotnetCorePackages;
     combinePackages [
       sdk_8_0-bin
       sdk_10_0-bin
     ];
 in {
+  nixpkgs.overlays = [llm-agents.overlays.shared-nixpkgs];
+
   # https://nix-community.github.io/NixOS-WSL/how-to/vscode.html
   programs.nix-ld = {
     enable = true;
@@ -58,11 +58,11 @@ in {
         ;
 
       inherit dotnet-combined;
-      inherit (llmAgentsPkgs) coderabbit-cli;
+      inherit (pkgs.llm-agents) coderabbit-cli;
 
       claude-desktop = pkgs.symlinkJoin {
         name = "claude-desktop-wslg";
-        paths = [llmAgentsPkgs.claude-desktop];
+        paths = [pkgs.llm-agents.claude-desktop];
         nativeBuildInputs = [pkgs.makeWrapper];
         postBuild = ''
           # The Start menu launches this without the login env, so the
