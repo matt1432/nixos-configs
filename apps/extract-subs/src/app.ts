@@ -140,13 +140,58 @@ const getTitle = (sub: FFProbeStream): string =>
         .trim();
 
 /**
- * Removes all subtitles streams from the video file.
+ * @returns the path of the temporary file the remux of the video is written to
+ */
+const getRemuxPath = (): string => `${videoPath}.tmp`;
+
+/**
+ * Gets the ffmpeg arguments of an output that copies the whole video except
+ * some subtitle streams.
+ *
+ * @param indexes the indexes of the streams to leave out
+ * @returns the arguments to put after the input
+ */
+const remuxOutputArgs = (indexes: number[]): string[] => [
+    '-map',
+    '0',
+    ...indexes.flatMap((i) => ['-map', `-0:${i}`]),
+    '-c',
+    'copy',
+    '-f',
+    'matroska',
+    getRemuxPath(),
+];
+
+/**
+ * @returns if the drive has room for a remux, which is a full copy of the video
+ */
+const hasRoomForRemux = (): boolean => {
+    const { bavail, bsize } = statfsSync(dirname(videoPath));
+
+    return bavail * bsize >= videoStat.size + MIN_FREE_SPACE;
+};
+
+/**
+ * Removes the extracted subtitles streams from the video file.
  *
  * The remux is written to a temporary file which only replaces
  * the original once ffmpeg succeeded, so a failure can never
  * leave a truncated video file behind.
+ *
+ * @param prepared the streams left out of a remux made while extracting the
+ *                 subs, empty if there is none. It's only used if those are
+ *                 exactly the streams to remove, a new remux is made otherwise.
  */
-const removeContainerSubs = (): void => {
+const removeContainerSubs = (prepared: number[]): void => {
+    const sameStreams = (a: number[], b: number[]): boolean =>
+        a.toSorted().join() === b.toSorted().join();
+
+    const usePrepared = prepared.length !== 0 && sameStreams(prepared, subIndexes);
+
+    if (prepared.length !== 0 && !usePrepared) {
+        rmSync(getRemuxPath(), { force: true });
+    }
+
     if (subIndexes.length === 0) {
         return;
     }
@@ -163,49 +208,40 @@ const removeContainerSubs = (): void => {
         return;
     }
 
-    // The remux is a full copy of the video, don't fill up the drive with it
-    const { bavail, bsize } = statfsSync(dirname(videoPath));
+    if (!usePrepared) {
+        // Don't fill up the drive with the remux
+        if (!hasRoomForRemux()) {
+            log('Not removing subtitle streams: not enough free space for the remux');
 
-    if (bavail * bsize < statSync(videoPath).size + MIN_FREE_SPACE) {
-        log('Not removing subtitle streams: not enough free space for the remux');
+            return;
+        }
 
-        return;
+        const { status, stderr } = spawn(
+            'ffmpeg',
+            [
+                '-nostdin',
+                '-hide_banner',
+                '-loglevel',
+                'error',
+                // Overwrite what an interrupted run may have left behind
+                '-y',
+                '-i',
+                videoPath,
+                ...remuxOutputArgs(subIndexes),
+            ],
+            SPAWN_OPTS,
+        );
+
+        if (status !== 0) {
+            rmSync(getRemuxPath(), { force: true });
+            log(`Failed to remove subtitle streams:\n${stderr}`);
+            process.exitCode = EXIT_FAILURE;
+
+            return;
+        }
     }
 
-    const tmpPath = `${videoPath}.tmp`;
-
-    const { status, stderr } = spawn(
-        'ffmpeg',
-        [
-            '-nostdin',
-            '-hide_banner',
-            '-loglevel',
-            'error',
-            // Overwrite what an interrupted run may have left behind
-            '-y',
-            '-i',
-            videoPath,
-            '-map',
-            '0',
-            ...subIndexes.map((i) => ['-map', `-0:${i}`]).flat(),
-            '-c',
-            'copy',
-            '-f',
-            'matroska',
-            tmpPath,
-        ],
-        SPAWN_OPTS,
-    );
-
-    if (status !== 0) {
-        rmSync(tmpPath, { force: true });
-        log(`Failed to remove subtitle streams:\n${stderr}`);
-        process.exitCode = EXIT_FAILURE;
-
-        return;
-    }
-
-    renameSync(tmpPath, videoPath);
+    renameSync(getRemuxPath(), videoPath);
     log(
         `Removed ${subIndexes.length} subtitle stream(s) from the container` +
         (previouslyExtracted ? ` (${previouslyExtracted} extracted on a previous run)` : ''),
@@ -299,10 +335,16 @@ const isPointless = (sub: FFProbeStream, kept: Set<string>): boolean =>
  * Extracts subtitle streams to temporary srt files in a single ffmpeg pass,
  * since each pass has to read the whole video file.
  *
- * @param subs the streams of the subtitles to extract
+ * @param subs      the streams of the subtitles to extract
+ * @param withRemux if the same pass also writes a remux of the video without
+ *                  those streams, so removing them later doesn't need another
+ *                  full read of the video
  * @returns the exit status and errors of ffmpeg
  */
-const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: string } => {
+const runExtraction = (
+    subs: FFProbeStream[],
+    withRemux: boolean,
+): { status: number | null; stderr: string } => {
     const { status, stderr } = spawn(
         'ffmpeg',
         [
@@ -314,6 +356,7 @@ const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: 
             '-i',
             videoPath,
             ...subs.flatMap((sub) => ['-map', `0:${sub.index}`, '-f', 'srt', getTmpPath(sub)]),
+            ...(withRemux ? remuxOutputArgs(subs.map((sub) => sub.index)) : []),
         ],
         SPAWN_OPTS,
     );
@@ -322,6 +365,10 @@ const runExtraction = (subs: FFProbeStream[]): { status: number | null; stderr: 
         subs.forEach((sub) => {
             rmSync(getTmpPath(sub), { force: true });
         });
+
+        if (withRemux) {
+            rmSync(getRemuxPath(), { force: true });
+        }
     }
 
     return { status, stderr };
@@ -369,32 +416,43 @@ const saveSub = (sub: FFProbeStream): void => {
 /**
  * Extracts subs of a video file to subtitle files.
  *
- * @param subs the streams of the subtitles to extract
+ * @param subs      the streams of the subtitles to extract
+ * @param withRemux if the extraction also makes a remux of the video without
+ *                  those streams, see runExtraction
+ * @returns the streams left out of the remux, empty if none was made
  */
-const extractSubs = (subs: FFProbeStream[]): void => {
+const extractSubs = (subs: FFProbeStream[], withRemux = false): number[] => {
     if (subs.length === 0) {
-        return;
+        return [];
     }
 
-    const { status, stderr } = runExtraction(subs);
+    const { status, stderr } = runExtraction(subs, withRemux);
 
     if (status === 0) {
         subs.forEach(saveSub);
 
-        return;
+        return withRemux ? subs.map((sub) => sub.index) : [];
+    }
+
+    // Find out if it's the remux or a sub that failed without it. The remux
+    // gets made on its own afterwards if it's still needed.
+    if (withRemux) {
+        return extractSubs(subs);
     }
 
     if (subs.length === 1) {
         log(`Failed to extract ${subLabel(subs[0])}:\n${stderr}`);
         process.exitCode = EXIT_FAILURE;
 
-        return;
+        return [];
     }
 
     // Find out which stream ffmpeg choked on so the others still get extracted
     subs.forEach((sub) => {
         extractSubs([sub]);
     });
+
+    return [];
 };
 
 /**
@@ -449,13 +507,15 @@ const main = async (): Promise<void> => {
     // Extract the subs of every wanted language at once, leaving out the ones
     // whose extraction can't change anything so the video doesn't get read for
     // nothing (which is skipped entirely when none are left)
-    extractSubs(
-        languages
-            .flatMap((lang) => findSubs(lang, data.streams))
-            .filter((sub) => !isPointless(sub, kept)),
-    );
+    const subs = languages
+        .flatMap((lang) => findSubs(lang, data.streams))
+        .filter((sub) => !isPointless(sub, kept));
 
-    removeContainerSubs();
+    // The subs usually all end up removed from the container, so the remux is
+    // made in the same pass instead of reading the whole video a second time
+    const prepared = extractSubs(subs, !isHardlinked() && hasRoomForRemux());
+
+    removeContainerSubs(prepared);
 };
 
 // Check if there are 2 params
