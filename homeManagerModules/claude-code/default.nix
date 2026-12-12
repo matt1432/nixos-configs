@@ -84,6 +84,7 @@ in {
           theme = "dark";
           autoMemoryEnabled = false;
         };
+        rules.preferences = ./rules/preferences.md;
       };
 
       xdg.configFile."ccstatusline/settings.json".text = let
