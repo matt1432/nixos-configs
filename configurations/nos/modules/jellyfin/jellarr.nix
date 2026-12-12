@@ -157,6 +157,11 @@ in {
             name = "Featured";
             url = "https://raw.githubusercontent.com/spkesDE/jellyfin-featured-plugin/main/manifest.json";
           }
+          {
+            enabled = true;
+            name = "Remove Series";
+            url = "https://raw.githubusercontent.com/matt1432/jellyfin-plugin-remove-series/refs/heads/main/manifest.json";
+          }
         ];
       };
 
@@ -247,6 +252,11 @@ in {
           configuration = {
             CastAndCrew = false;
           };
+        }
+
+        {
+          name = "Remove Series";
+          configuration = {};
         }
 
         {
