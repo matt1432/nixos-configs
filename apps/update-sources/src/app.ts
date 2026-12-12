@@ -85,13 +85,6 @@ const main = async () => {
         console.log(runNixUpdate('protonhax') ?? 'No updates');
     });
 
-    addArg('rpiv-web-tools', () => {
-        console.log(
-            runNixUpdate('scopedPackages', 'piExtensions', 'rpiv-web-tools') ??
-                'No updates',
-        );
-    });
-
     addArg('some-sass-language-server', () => {
         console.log(runNixUpdate('some-sass-language-server') ?? 'No updates');
     });
@@ -165,7 +158,6 @@ const main = async () => {
         updatePackage('komf');
         updatePackage('pam-fprint-grosshack');
         updatePackage('protonhax');
-        updatePackage('scopedPackages', 'piExtensions', 'rpiv-web-tools');
         updatePackage('some-sass-language-server');
         updatePackage('trash-d');
 
