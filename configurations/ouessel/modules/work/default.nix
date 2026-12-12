@@ -107,6 +107,7 @@ in {
 
         programs.claude-code = {
           local.enable = false;
+          mattpocockSkills = [];
           context = ./config/CLAUDE.md;
           settings.permissions.allow = [
             "Bash(jira issue view:*)"

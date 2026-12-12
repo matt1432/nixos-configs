@@ -1153,6 +1153,22 @@
         "type": "github"
       }
     },
+    "mattpocock-skills-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797067257,
+        "narHash": "sha256-bP71OFKDmF7CRKS2glHeLjGwFMB/+DvgpOgayekyYTA=",
+        "owner": "mattpocock",
+        "repo": "skills",
+        "rev": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mattpocock",
+        "repo": "skills",
+        "type": "github"
+      }
+    },
     "minix": {
       "inputs": {
         "curseforge-server-downloader-src": "curseforge-server-downloader-src",
@@ -1725,6 +1741,7 @@
         "lib-aggregate": "lib-aggregate",
         "libratbag-src": "libratbag-src",
         "llm-agents": "llm-agents",
+        "mattpocock-skills-src": "mattpocock-skills-src",
         "minix": "minix",
         "mpv-persist-properties-src": "mpv-persist-properties-src",
         "mpv-pointer-event-src": "mpv-pointer-event-src",

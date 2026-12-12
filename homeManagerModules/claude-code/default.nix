@@ -4,8 +4,8 @@ self: {
   pkgs,
   ...
 }: let
-  inherit (builtins) fromJSON toJSON;
-  inherit (lib) getExe mkDefault mkEnableOption mkIf mkMerge;
+  inherit (builtins) attrNames concatMap filter fromJSON isList pathExists readDir readFile split toJSON;
+  inherit (lib) concatStringsSep filterAttrs foldl' genAttrs getExe hasInfix head mkDefault mkEnableOption mkIf mkMerge mkOption subtractLists types unique;
 
   cfg = config.programs.claude-code;
 
@@ -60,10 +60,41 @@ self: {
           "$@"
     '';
   };
+
+  mattpocockSkillsSrc = "${self.inputs.mattpocock-skills-src}/skills";
+
+  # Every skill in the repo by name, whichever category folder it is in
+  mattpocockSkillDirs = let
+    dirsIn = path: attrNames (filterAttrs (_: type: type == "directory") (readDir path));
+  in
+    foldl' (
+      acc: category: let
+        categoryDir = "${mattpocockSkillsSrc}/${category}";
+        skills = filter (name: pathExists "${categoryDir}/${name}/SKILL.md") (dirsIn categoryDir);
+      in
+        acc // genAttrs skills (name: "${categoryDir}/${name}")
+    ) {} (dirsIn mattpocockSkillsSrc);
+
+  # The skills a skill calls through the Skill tool
+  skillDeps = dir: let
+    lines = filter (line: !isList line && hasInfix "Skill tool" line) (split "\n" (readFile "${dir}/SKILL.md"));
+  in
+    unique (concatMap (line: map head (filter isList (split "\"([a-z-]+)\"" line))) lines);
+
+  selectedSkills = filter (name: mattpocockSkillDirs ? ${name}) cfg.mattpocockSkills;
 in {
   options.programs.claude-code.local.enable = mkEnableOption ''
     the `claude-local` command, which runs Claude Code against Strata on nos
   '';
+
+  options.programs.claude-code.mattpocockSkills = mkOption {
+    type = types.listOf types.str;
+    default = [];
+    description = ''
+      Names of the skills from https://github.com/mattpocock/skills to install.
+      Every skill another selected skill calls has to be listed too.
+    '';
+  };
 
   config = mkIf cfg.enable (mkMerge [
     {
@@ -210,6 +241,24 @@ in {
             autoAlign = false;
           };
         };
+    }
+
+    {
+      programs.claude-code.skills = genAttrs selectedSkills (name: mattpocockSkillDirs.${name});
+
+      assertions =
+        map (name: {
+          assertion = mattpocockSkillDirs ? ${name};
+          message = "programs.claude-code.mattpocockSkills: no skill named '${name}' in mattpocock/skills";
+        })
+        cfg.mattpocockSkills
+        ++ map (name: let
+          missing = subtractLists cfg.mattpocockSkills (skillDeps mattpocockSkillDirs.${name});
+        in {
+          assertion = missing == [];
+          message = "programs.claude-code.mattpocockSkills: '${name}' calls ${concatStringsSep ", " missing}, which aren't selected";
+        })
+        selectedSkills;
     }
 
     (mkIf cfg.local.enable {

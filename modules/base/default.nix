@@ -164,6 +164,20 @@ in {
         programs.claude-code = {
           enable = true;
           local.enable = mkDefault true;
+          mattpocockSkills = mkDefault [
+            "code-review"
+            "codebase-design"
+            "domain-modeling"
+            "grill-me"
+            "grill-with-docs"
+            "grilling"
+            "handoff"
+            "implement"
+            "retro"
+            "tdd"
+            "teach"
+            "writing-for-agents"
+          ];
         };
       };
     };

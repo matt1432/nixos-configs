@@ -224,6 +224,12 @@
       repo = "llm-agents.nix";
       type = "github";
     };
+    mattpocock-skills-src = {
+      flake = false;
+      owner = "mattpocock";
+      repo = "skills";
+      type = "github";
+    };
     minix = {
       inputs = {
         nixpkgs.follows = "nixpkgs";

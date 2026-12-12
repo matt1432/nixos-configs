@@ -323,6 +323,13 @@ let
       repo = "ts-for-gir";
     }
 
+    # Claude Code skills
+    {
+      name = "mattpocock-skills-src";
+      owner = "mattpocock";
+      repo = "skills";
+    }
+
     # MPV scripts
     {
       owner = "d87";
