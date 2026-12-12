@@ -955,16 +955,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1784917175,
-        "narHash": "sha256-okQyVp0MpRVw2Euwep3LJTwPiUzC+/vy8MuMtUbP7Ao=",
-        "owner": "venkyr77",
+        "lastModified": 1797110853,
+        "narHash": "sha256-IqQuiQ8zCNZqbkHzDUZi9dDr7glBZTOAttgedU6ci2o=",
+        "owner": "matt1432",
         "repo": "jellarr",
-        "rev": "f98b61f128a5cb78c7d18e93e9ca58fb39048f1b",
+        "rev": "f3255e4f40770642609a0e2294cec1878ef36d72",
         "type": "github"
       },
       "original": {
-        "owner": "venkyr77",
-        "ref": "v0.1.1",
+        "owner": "matt1432",
+        "ref": "personal",
         "repo": "jellarr",
         "type": "github"
       }

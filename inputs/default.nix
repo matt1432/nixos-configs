@@ -165,9 +165,15 @@ let
     };
 
     jellarr = mkInput {
-      owner = "venkyr77";
+      # owner = "venkyr77";
       repo = "jellarr";
-      ref = "v0.1.1";
+
+      # NOTE: https://github.com/venkyr77/jellarr/pull/68
+      #       https://github.com/venkyr77/jellarr/pull/79
+      #       https://github.com/venkyr77/jellarr/pull/71
+      #       https://github.com/venkyr77/jellarr/issues/35
+      owner = "matt1432";
+      ref = "personal";
     };
 
     jellyfin-auto-collections = mkInput {

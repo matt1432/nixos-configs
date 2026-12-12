@@ -5,26 +5,23 @@
 }: let
   inherit
     (config.sops.secrets)
-    /*
     jellarr-api-key
-    */
     jellarr-env
     ;
 in {
   imports = [jellarr.nixosModules.default];
 
   services.jellarr = {
-    # FIXME: https://github.com/venkyr77/jellarr/issues/80
-    enable = false;
+    enable = true;
     environmentFile = jellarr-env.path;
 
-    # NOTE: https://github.com/venkyr77/jellarr/issues/35
-    /*
+    schedule = null;
+    runOnActivation = true;
+
     bootstrap = {
       enable = true;
       apiKeyFile = jellarr-api-key.path;
     };
-    */
 
     config = {
       version = 1;
@@ -113,8 +110,6 @@ in {
       system = {
         serverName = "Jelly";
 
-        # NOTE: not supported yet with Jellarr
-        /*
         quickConnectAvailable = false;
         isStartupWizardCompleted = true;
 
@@ -123,7 +118,6 @@ in {
         enableExternalContentInSuggestions = false;
 
         enableSlowResponseWarning = false;
-        */
 
         enableMetrics = false;
 
@@ -145,11 +139,6 @@ in {
           }
           {
             enabled = true;
-            name = "Merge Versions Plugin";
-            url = "https://raw.githubusercontent.com/danieladov/JellyfinPluginManifest/master/manifest.json";
-          }
-          {
-            enabled = true;
             name = "Meilisearch";
             url = "https://raw.githubusercontent.com/arnesacnussem/jellyfin-plugin-meilisearch/refs/heads/master/manifest.json";
           }
@@ -160,41 +149,18 @@ in {
           }
           {
             enabled = true;
-            name = "Editor's Choice";
-            url = "https://github.com/lachlandcp/jellyfin-editors-choice-plugin/raw/main/manifest.json";
+            name = "JS Injector";
+            url = "https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/10.11/manifest.json";
           }
           {
             enabled = true;
-            name = "JS Injector";
-            url = "https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/10.11/manifest.json ";
+            name = "Featured";
+            url = "https://raw.githubusercontent.com/spkesDE/jellyfin-featured-plugin/main/manifest.json";
           }
         ];
       };
 
       plugins = [
-        {
-          name = "EditorsChoice";
-          configuration = {
-            Mode = "NEW";
-            NewTimeLimit = "1month";
-
-            EditorUserId = "d36f794e07e9451fa62ff76243f47a65";
-            Heading = "New on Jellyfin / Recently Updated";
-
-            DoScriptInject = true;
-            FileTransformation = false;
-            HideOnTvLayout = false;
-
-            MinimumCriticRating = 8;
-            MinimumRating = 8;
-
-            ShowDescription = true;
-            ShowPlayed = true;
-            ShowRandomMedia = false;
-            ShowRating = true;
-          };
-        }
-
         {
           name = "InPlayerEpisodePreview";
           configuration = {};
@@ -205,7 +171,6 @@ in {
           configuration = {
             AutoDetectIntros = true;
             UpdateMediaSegments = true;
-            CacheFingerprints = true;
 
             ScanCommercial = true;
             ScanCredits = true;
@@ -242,21 +207,39 @@ in {
         }
 
         {
+          name = "Jellyfin Featured";
+          configuration = let
+            minRating8 = Id: {
+              inherit Id;
+              Field = "COMMUNITY_RATING";
+              Operator = "GTE";
+              Values = ["8"];
+            };
+          in {
+            FrontendInjectionMethod = "javascript-injector";
+
+            SourceRules = [
+              {
+                Id = "default-random";
+                Type = "RANDOM";
+                Filters = [(minRating8 "98e28c93-1eab-4852-9a11-08ecdb0ca94d")];
+              }
+            ];
+            GlobalFilters = [(minRating8 "9c3731aa-a5ee-4546-8235-40f397493ab8")];
+
+            UseHeroLayout = false;
+            HeroGradientStrength = 85;
+          };
+        }
+
+        {
           name = "Meilisearch";
           configuration = {
             Url = "http://127.0.0.1:7700";
             ApiKey = "1234";
             IndexName = "";
-
-            AttributesToSearchOn = ["name" "artists" "albumArtists" "originalTitle" "productionYear" "seriesName" "genres" "tags" "studios" "overview" "path"];
             Debug = false;
-            FallbackToJellyfin = true;
           };
-        }
-
-        {
-          name = "Merge Versions";
-          configuration = {};
         }
 
         {

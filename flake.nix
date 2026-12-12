@@ -167,8 +167,8 @@
         systems.follows = "systems";
         treefmt-nix.follows = "treefmt-nix";
       };
-      owner = "venkyr77";
-      ref = "v0.1.1";
+      owner = "matt1432";
+      ref = "personal";
       repo = "jellarr";
       type = "github";
     };
