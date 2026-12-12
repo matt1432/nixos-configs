@@ -4,7 +4,7 @@ self: {
   pkgs,
   ...
 }: let
-  inherit (builtins) attrNames concatMap filter fromJSON isList pathExists readDir readFile split toJSON;
+  inherit (builtins) attrNames concatMap elem filter fromJSON isList pathExists readDir readFile split toJSON;
   inherit (lib) concatStringsSep filterAttrs foldl' genAttrs getExe hasInfix head mkDefault mkEnableOption mkIf mkMerge mkOption subtractLists types unique;
 
   cfg = config.programs.claude-code;
@@ -29,6 +29,139 @@ self: {
       command = getExe pkgs.mcp-searxng;
       env.SEARXNG_URL = "http://${bind_address}:${toString port}";
     };
+  });
+
+  ccstatuslineSettings = let
+    zeroWidthSpace = fromJSON ''"​"'';
+
+    separator = id: {
+      inherit id;
+      type = "custom-text";
+      customText = "|";
+      color = "brightBlack";
+    };
+  in {
+    version = 4;
+    lines = [
+      [
+        {
+          id = "1";
+          type = "context-length";
+          color = "yellow";
+          bold = true;
+          rawValue = true;
+        }
+        {
+          id = "2";
+          type = "custom-text";
+          customText = "(";
+          color = "brightBlack";
+          merge = "no-padding";
+        }
+        {
+          id = "3";
+          type = "context-percentage";
+          color = "brightBlack";
+          rawValue = true;
+          merge = "no-padding";
+        }
+        {
+          id = "4";
+          type = "custom-text";
+          customText = ")";
+          color = "brightBlack";
+        }
+
+        (separator "5")
+
+        {
+          id = "6";
+          type = "cache-timer";
+          color = "cyan";
+        }
+
+        (separator "7")
+
+        {
+          id = "8";
+          type = "model";
+          color = "magenta";
+          rawValue = true;
+        }
+        {
+          id = "12";
+          type = "thinking-effort";
+          color = "magenta";
+          rawValue = true;
+        }
+
+        (separator "9")
+
+        {
+          id = "10";
+          type = "session-usage";
+          color = "green";
+        }
+        {
+          id = "11";
+          type = "weekly-usage";
+          color = "green";
+        }
+
+        (separator "14")
+
+        {
+          id = "15";
+          type = "git-branch";
+          color = "blue";
+        }
+        {
+          id = "16";
+          type = "git-insertions";
+          color = "green";
+        }
+        {
+          id = "17";
+          type = "git-deletions";
+          color = "red";
+        }
+      ]
+
+      [
+        {
+          id = "13";
+          type = "custom-text";
+          customText = zeroWidthSpace;
+        }
+      ]
+
+      []
+    ];
+
+    flexMode = "full";
+    compactThreshold = 60;
+    colorLevel = 2;
+    defaultSeparator = " ";
+    inheritSeparatorColors = false;
+    globalBold = false;
+    powerline = {
+      enabled = false;
+      separators = [" "];
+      separatorInvertBackground = [false];
+      startCaps = [];
+      endCaps = [];
+      autoAlign = false;
+    };
+  };
+
+  # The usage widgets show the Anthropic plan, which claude-local doesn't use
+  localCcstatuslineConfig = pkgs.writeText "ccstatusline-local.json" (toJSON (ccstatuslineSettings
+    // {
+      lines = map (filter (widget: !elem widget.id ["9" "10" "11"])) ccstatuslineSettings.lines;
+    }));
+
+  localSettings = pkgs.writeText "claude-local-settings.json" (toJSON {
+    statusLine = cfg.settings.statusLine // {command = "${getExe pkgs.llm-agents.ccstatusline} --config ${localCcstatuslineConfig}";};
   });
 
   claude-local = pkgs.writeShellApplication {
@@ -57,6 +190,7 @@ self: {
       exec ${getExe cfg.finalPackage} \
           --mcp-config ${searxMcpConfig} \
           --disallowedTools WebSearch \
+          --settings ${localSettings} \
           "$@"
     '';
   };
@@ -118,129 +252,7 @@ in {
         rules.preferences = ./rules/preferences.md;
       };
 
-      xdg.configFile."ccstatusline/settings.json".text = let
-        zeroWidthSpace = fromJSON ''"​"'';
-
-        separator = id: {
-          inherit id;
-          type = "custom-text";
-          customText = "|";
-          color = "brightBlack";
-        };
-      in
-        toJSON {
-          version = 4;
-          lines = [
-            [
-              {
-                id = "1";
-                type = "context-length";
-                color = "yellow";
-                bold = true;
-                rawValue = true;
-              }
-              {
-                id = "2";
-                type = "custom-text";
-                customText = "(";
-                color = "brightBlack";
-                merge = "no-padding";
-              }
-              {
-                id = "3";
-                type = "context-percentage";
-                color = "brightBlack";
-                rawValue = true;
-                merge = "no-padding";
-              }
-              {
-                id = "4";
-                type = "custom-text";
-                customText = ")";
-                color = "brightBlack";
-              }
-
-              (separator "5")
-
-              {
-                id = "6";
-                type = "cache-timer";
-                color = "cyan";
-              }
-
-              (separator "7")
-
-              {
-                id = "8";
-                type = "model";
-                color = "magenta";
-                rawValue = true;
-              }
-              {
-                id = "12";
-                type = "thinking-effort";
-                color = "magenta";
-                rawValue = true;
-              }
-
-              (separator "9")
-
-              {
-                id = "10";
-                type = "session-usage";
-                color = "green";
-              }
-              {
-                id = "11";
-                type = "weekly-usage";
-                color = "green";
-              }
-
-              (separator "14")
-
-              {
-                id = "15";
-                type = "git-branch";
-                color = "blue";
-              }
-              {
-                id = "16";
-                type = "git-insertions";
-                color = "green";
-              }
-              {
-                id = "17";
-                type = "git-deletions";
-                color = "red";
-              }
-            ]
-
-            [
-              {
-                id = "13";
-                type = "custom-text";
-                customText = zeroWidthSpace;
-              }
-            ]
-
-            []
-          ];
-
-          flexMode = "full";
-          compactThreshold = 60;
-          colorLevel = 2;
-          defaultSeparator = " ";
-          inheritSeparatorColors = false;
-          globalBold = false;
-          powerline = {
-            enabled = false;
-            separators = [" "];
-            separatorInvertBackground = [false];
-            startCaps = [];
-            endCaps = [];
-            autoAlign = false;
-          };
-        };
+      xdg.configFile."ccstatusline/settings.json".text = toJSON ccstatuslineSettings;
     }
 
     {
