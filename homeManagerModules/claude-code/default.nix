@@ -163,6 +163,24 @@ in {
                 type = "weekly-usage";
                 color = "green";
               }
+
+              (separator "14")
+
+              {
+                id = "15";
+                type = "git-branch";
+                color = "blue";
+              }
+              {
+                id = "16";
+                type = "git-insertions";
+                color = "green";
+              }
+              {
+                id = "17";
+                type = "git-deletions";
+                color = "red";
+              }
             ]
 
             [
