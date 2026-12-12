@@ -128,9 +128,11 @@ in {
         # below haven't run yet. They're disabled until extraction is done so I can be
         # there to test them in case anything goes wrong.
         #
-        # TODO: Once they're back, add back the "Generate Trickplay Images" trigger in
-        # Jellyfin: Daily at 07:00 (after manage-library, which starts at 00:00 and is
-        # stopped after 6h).
+        # TODO: Once they're back, add back the following triggers in jellyfin:
+        # "Extract Chapter Images" Daily at 07:00 with time limit of 4h
+        # "Generate Trickplay Images" Daily at 08:00 with time limit of 4h
+        # "Detect and Analyze Media Segments" Daily at 12:00 AM
+        # "Media Segment Scan" Every 12 hours
 
         # echo "==> Fixing mkv files that can't be seeked in on Android TV"
         # # Remux mkv files whose seek index isn't listed at the start of the file, which
