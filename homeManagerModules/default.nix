@@ -7,6 +7,15 @@
     then desc
     else mod;
 in {
+  claude-code =
+    module
+    (import ./claude-code self)
+    ''
+      Extends the home-manager claude-code module with my settings, and adds
+      a `claude-local` command that runs Claude Code against my local LLM, with
+      SearXNG for web searches.
+    '';
+
   firefox =
     module
     (import ./firefox self)

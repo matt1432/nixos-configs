@@ -57,7 +57,6 @@ in {
   imports = [
     (import ./git self)
     (import ./langs self)
-    (import ./llms self)
     (import ./theme self)
   ];
 
@@ -67,11 +66,6 @@ in {
     };
 
     ideConfig = {
-      llmProvider = mkOption {
-        type = types.enum ["llama_cpp" "none"];
-        default = "llama_cpp";
-      };
-
       enableBash = mkOption {
         type = types.bool;
         default = true;

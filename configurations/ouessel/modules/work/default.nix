@@ -4,7 +4,6 @@
   pkgs,
   ...
 }: let
-  inherit (builtins) fromJSON toJSON;
   inherit (lib) attrValues mkForce;
 
   dotnet-combined = with pkgs.dotnetCorePackages;
@@ -107,138 +106,16 @@ in {
         '';
 
         programs.claude-code = {
-          enable = true;
-          package = pkgs.llm-agents.claude-code;
+          local.enable = false;
           context = ./config/CLAUDE.md;
-          settings = {
-            disableClaudeAiConnectors = true;
-            disableBundledSkills = true;
-            disableWorkflows = true;
-            disableArtifact = true;
-            statusLine = {
-              type = "command";
-              command = "bash -c 'command -v npx >/dev/null || . \"$HOME/.nvm/nvm.sh\"; npx -y ccstatusline@latest'";
-              refreshInterval = 60;
-            };
-            promptSuggestionEnabled = false;
-            awaySummaryEnabled = false;
-            theme = "dark";
-            autoMemoryEnabled = false;
-            permissions.allow = [
-              "Bash(jira issue view:*)"
-              "Bash(jira issue list:*)"
-              "Bash(jira sprint list:*)"
-              "Bash(jira project list:*)"
-              "Bash(jira me)"
-            ];
-          };
+          settings.permissions.allow = [
+            "Bash(jira issue view:*)"
+            "Bash(jira issue list:*)"
+            "Bash(jira sprint list:*)"
+            "Bash(jira project list:*)"
+            "Bash(jira me)"
+          ];
         };
-
-        xdg.configFile."ccstatusline/settings.json".text = let
-          zeroWidthSpace = fromJSON ''"​"'';
-
-          separator = id: {
-            inherit id;
-            type = "custom-text";
-            customText = "|";
-            color = "brightBlack";
-          };
-        in
-          toJSON {
-            version = 4;
-            lines = [
-              [
-                {
-                  id = "1";
-                  type = "context-length";
-                  color = "yellow";
-                  bold = true;
-                  rawValue = true;
-                }
-                {
-                  id = "2";
-                  type = "custom-text";
-                  customText = "(";
-                  color = "brightBlack";
-                  merge = "no-padding";
-                }
-                {
-                  id = "3";
-                  type = "context-percentage";
-                  color = "brightBlack";
-                  rawValue = true;
-                  merge = "no-padding";
-                }
-                {
-                  id = "4";
-                  type = "custom-text";
-                  customText = ")";
-                  color = "brightBlack";
-                }
-
-                (separator "5")
-
-                {
-                  id = "6";
-                  type = "cache-timer";
-                  color = "cyan";
-                }
-
-                (separator "7")
-
-                {
-                  id = "8";
-                  type = "model";
-                  color = "magenta";
-                  rawValue = true;
-                }
-                {
-                  id = "12";
-                  type = "thinking-effort";
-                  color = "magenta";
-                  rawValue = true;
-                }
-
-                (separator "9")
-
-                {
-                  id = "10";
-                  type = "session-usage";
-                  color = "green";
-                }
-                {
-                  id = "11";
-                  type = "weekly-usage";
-                  color = "green";
-                }
-              ]
-
-              [
-                {
-                  id = "13";
-                  type = "custom-text";
-                  customText = zeroWidthSpace;
-                }
-              ]
-
-              []
-            ];
-
-            flexMode = "full";
-            compactThreshold = 60;
-            colorLevel = 2;
-            defaultSeparator = " ";
-            inheritSeparatorColors = false;
-            globalBold = false;
-            powerline = {
-              enabled = false;
-              separators = [" "];
-              separatorInvertBackground = [false];
-              startCaps = [];
-              endCaps = [];
-              autoAlign = false;
-            };
-          };
 
         programs.gh = {
           enable = true;

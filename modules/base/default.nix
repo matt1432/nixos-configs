@@ -155,7 +155,17 @@ in {
     in {
       root = default;
       greeter = mkIf (config.services.greetd.enable) default;
-      ${cfg.user} = default;
+      ${cfg.user} = {
+        imports = [
+          default
+          self.homeManagerModules.claude-code
+        ];
+
+        programs.claude-code = {
+          enable = true;
+          local.enable = mkDefault true;
+        };
+      };
     };
   };
 
