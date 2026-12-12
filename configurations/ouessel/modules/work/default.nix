@@ -1,6 +1,5 @@
 {
   lib,
-  llm-agents,
   mainUser,
   pkgs,
   ...
@@ -14,8 +13,6 @@
       sdk_10_0-bin
     ];
 in {
-  nixpkgs.overlays = [llm-agents.overlays.shared-nixpkgs];
-
   # https://nix-community.github.io/NixOS-WSL/how-to/vscode.html
   programs.nix-ld = {
     enable = true;

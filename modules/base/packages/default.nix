@@ -22,6 +22,9 @@ in {
         "nixd"
       ])
       ++ [
+        self.inputs.llm-agents.overlays.shared-nixpkgs
+      ]
+      ++ [
         (final: prev: {
           firefox-devedition-unwrapped = prev.firefox-devedition-unwrapped.override {
             # Don't compile firefox on machines with cuda enabled

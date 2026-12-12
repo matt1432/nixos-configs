@@ -125,6 +125,11 @@ let
       owner = "fufexan";
       repo = "nix-gaming";
     };
+
+    llm-agents = mkInput {
+      owner = "numtide";
+      repo = "llm-agents.nix";
+    };
   };
 
   nvimInputs = {
@@ -145,13 +150,6 @@ let
     minix = mkInput {
       owner = "matt1432";
       repo = "Minix";
-    };
-  };
-
-  ouesselInputs = {
-    llm-agents = mkInput {
-      owner = "numtide";
-      repo = "llm-agents.nix";
     };
   };
 
@@ -388,7 +386,6 @@ in
   // nvimInputs
   // clusterInputs
   // serviviInputs
-  // ouesselInputs
   // nosInputs
   // desktopInputs.hyprlandInputs
   // desktopInputs.shellInputs
