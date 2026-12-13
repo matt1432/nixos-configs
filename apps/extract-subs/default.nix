@@ -1,6 +1,7 @@
 {
   buildApp,
   ffmpeg_7-full,
+  mkvtoolnix-cli,
   ...
 }:
 buildApp {
@@ -9,6 +10,7 @@ buildApp {
 
   runtimeInputs = [
     ffmpeg_7-full
+    mkvtoolnix-cli
   ];
 
   meta.description = ''

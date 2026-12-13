@@ -1,5 +1,5 @@
 import type { FfprobeData } from '@dropb/ffprobe';
-import type { SpawnSyncOptionsWithStringEncoding } from 'child_process';
+import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'child_process';
 import type { Stats } from 'fs';
 
 import { ffprobe } from '@dropb/ffprobe';
@@ -172,6 +172,42 @@ const hasRoomForRemux = (): boolean => {
 };
 
 /**
+ * Writes the remux without the extracted subtitle streams with mkvmerge.
+ *
+ * @returns why it failed, undefined if it succeeded
+ */
+const remuxWithMkvmerge = (): string | undefined => {
+    const run = (args: string[]): SpawnSyncReturns<string> =>
+        spawn('mkvmerge', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+    // mkvmerge's track ids follow the order of the tracks like ffmpeg's stream
+    // indexes, make sure they point to the same subtitle streams anyway
+    const identify = run(['-J', videoPath]);
+
+    if (identify.status !== 0) {
+        return `${identify.stdout}${identify.stderr}`.trim();
+    }
+
+    const tracks = (JSON.parse(identify.stdout) as { tracks: { id: number, type: string }[] }).tracks;
+
+    if (!subIndexes.every((i) => tracks.find((t) => t.id === i)?.type === 'subtitles')) {
+        return 'its track ids don\'t match the subtitle streams found by ffprobe';
+    }
+
+    // 1 means it succeeded with warnings
+    const { status, stdout, stderr } = run([
+        '--quiet',
+        '-o',
+        getRemuxPath(),
+        '-s',
+        `!${subIndexes.join(',')}`,
+        videoPath,
+    ]);
+
+    return status === 0 || status === 1 ? undefined : `${stdout}${stderr}`.trim();
+};
+
+/**
  * Removes the extracted subtitles streams from the video file.
  *
  * The remux is written to a temporary file which only replaces
@@ -234,10 +270,18 @@ const removeContainerSubs = (prepared: number[]): void => {
 
         if (status !== 0) {
             rmSync(getRemuxPath(), { force: true });
-            log(`Failed to remove subtitle streams:\n${stderr}`);
-            process.exitCode = EXIT_FAILURE;
 
-            return;
+            // ffmpeg can't copy some streams that players handle fine (e.g. WebVTT
+            // subs, HEVC with a slightly malformed header), mkvmerge can
+            const mkvmergeError = remuxWithMkvmerge();
+
+            if (mkvmergeError) {
+                rmSync(getRemuxPath(), { force: true });
+                log(`Failed to remove subtitle streams:\n${stderr}\nmkvmerge: ${mkvmergeError}`);
+                process.exitCode = EXIT_FAILURE;
+
+                return;
+            }
         }
     }
 
