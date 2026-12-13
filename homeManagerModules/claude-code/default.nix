@@ -234,21 +234,25 @@ in {
     {
       programs.claude-code = {
         package = mkDefault pkgs.llm-agents.claude-code;
+
         settings = {
+          autoMemoryEnabled = false;
+          awaySummaryEnabled = false;
           disableClaudeAiConnectors = true;
           disableBundledSkills = true;
+          disableDeepLinkRegistration = "disable";
           disableWorkflows = true;
           disableArtifact = true;
+          promptSuggestionEnabled = false;
+
+          theme = "dark";
           statusLine = {
             type = "command";
             command = getExe pkgs.llm-agents.ccstatusline;
             refreshInterval = 60;
           };
-          promptSuggestionEnabled = false;
-          awaySummaryEnabled = false;
-          theme = "dark";
-          autoMemoryEnabled = false;
         };
+
         rules.preferences = ./rules/preferences.md;
       };
 
