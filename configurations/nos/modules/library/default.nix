@@ -70,6 +70,7 @@ in {
 
         failed=()
         untagged=()
+        kept=()
         dirs=(/data/{anime,history,movies,tv})
         state="$STATE_DIRECTORY/synced.json"
 
@@ -92,6 +93,7 @@ in {
           case "$kind" in
             FAILED) failed+=("$file") ;;
             UNTAGGED) untagged+=("$file") ;;
+            KEPT) kept+=("$file") ;;
           esac
         done < <(
           for drive in ${config.fileSystems."MergerFS Data".device}; do
@@ -115,6 +117,7 @@ in {
                 case "$rc" in
                   0) ;;
                   2) printf 'UNTAGGED\t/data/%s\n' "$file" ;;
+                  3) printf 'KEPT\t/data/%s\n' "$file" ;;
                   *) printf 'FAILED\t/data/%s\n' "$file" ;;
                 esac
               done < <(find "''${subdirs[@]}" -name '*.mkv' -print0)
@@ -174,6 +177,11 @@ in {
         if [ "''${#untagged[@]}" -ne 0 ]; then
           printf '%s\n' "''${untagged[@]#/data/}" |
             ntfy-notify "''${#untagged[@]} file(s) have subtitles without a language" "question,clapper"
+        fi
+
+        if [ "''${#kept[@]}" -ne 0 ]; then
+          printf '%s\n' "''${kept[@]#/data/}" |
+            ntfy-notify "''${#kept[@]} file(s) have subtitles kept in the container: a different file has their name" "pencil,clapper"
         fi
       '';
     };

@@ -20,10 +20,12 @@ import { ISO6393To1 } from './lang-codes';
 type FFProbeStream = FfprobeData['streams'][0];
 
 /**
- * Exit codes. A failure takes precedence over untagged subs.
+ * Exit codes. A failure takes precedence over untagged subs, which take
+ * precedence over subs kept in the container.
  */
 const EXIT_FAILURE = 1;
 const EXIT_UNTAGGED = 2;
+const EXIT_KEPT = 3;
 
 // Subtitle codecs that convert to srt without losing anything. Styled subs (e.g. ASS,
 // with typesetting for signs) and image based ones (e.g. PGS) stay in the container.
@@ -62,6 +64,10 @@ const subIndexes: number[] = [];
 let previouslyExtracted = 0;
 // If removing the subs from the container was put off until there's more free space
 let lackedSpace = false;
+// The streams kept in the container because a different file has their name
+const keptStreams: FFProbeStream[] = [];
+// The streams removed from the container
+let removedIndexes: number[] = [];
 let videoPath: string;
 let baseName: string;
 // The video's links, size and mtime, read once before anything rewrites it
@@ -85,6 +91,17 @@ process.on('exit', () => {
         process.stdout.write(`\n${videoPath}\n${messages.join('\n')}\n`);
     }
 });
+
+/**
+ * Sets the exit code unless one that takes precedence is already set.
+ *
+ * @param code one of the EXIT_ codes
+ */
+const setExitCode = (code: number): void => {
+    if (!process.exitCode || code < Number(process.exitCode)) {
+        process.exitCode = code;
+    }
+};
 
 /**
  * Gets the part of the name of a subtitle file that follows the name
@@ -292,6 +309,7 @@ const removeContainerSubs = (prepared: number[]): void => {
     }
 
     renameSync(getRemuxPath(), videoPath);
+    removedIndexes = subIndexes;
     log(
         `Removed ${subIndexes.length} subtitle stream(s) from the container` +
         (previouslyExtracted ? ` (${previouslyExtracted} extracted on a previous run)` : ''),
@@ -337,11 +355,13 @@ const isHardlinked = (): boolean => videoStat.nlink > 1;
  * Gets the line identifying a stream in the kept file. It includes the size and
  * mtime of the video so a stream is looked at again once the video changes.
  *
- * @param sub the stream of the subtitles
+ * @param sub   the stream of the subtitles
+ * @param stat  the state of the video
+ * @param index the index of the stream in that state of the video
  * @returns the line, without a newline
  */
-const keptKey = (sub: FFProbeStream): string =>
-    [videoPath, videoStat.size, videoStat.mtimeMs, sub.index].join('\t');
+const keptKey = (sub: FFProbeStream, stat = videoStat, index = sub.index): string =>
+    [videoPath, stat.size, stat.mtimeMs, index].join('\t');
 
 /**
  * Reads the streams that were kept in the container on previous runs.
@@ -352,16 +372,29 @@ const readKept = (): Set<string> =>
     new Set(keptFile && existsSync(keptFile) ? readFileSync(keptFile, 'utf8').split('\n') : []);
 
 /**
- * Remembers that a stream was kept in the container. Workers processing other
- * videos append to the same file, which is safe since each line is a single
+ * Remembers the streams kept in the container, as they are in the video once
+ * everything else is done: removing other streams changes its size and mtime,
+ * and shifts the indexes of the streams that came after them. Workers processing
+ * other videos append to the same file, which is safe since each line is a single
  * small write to a file opened in append mode.
  *
- * @param sub the stream of the subtitles
+ * @param kept the streams that were kept in the container on previous runs
  */
-const rememberKept = (sub: FFProbeStream): void => {
-    if (keptFile) {
-        appendFileSync(keptFile, `${keptKey(sub)}\n`);
+const rememberKept = (kept: Set<string>): void => {
+    if (!keptFile) {
+        return;
     }
+
+    const stat = statSync(videoPath);
+
+    keptStreams.forEach((sub) => {
+        const index = sub.index - removedIndexes.filter((i) => i < sub.index).length;
+        const key = keptKey(sub, stat, index);
+
+        if (!kept.has(key)) {
+            appendFileSync(keptFile, `${key}\n`);
+        }
+    });
 };
 
 /**
@@ -387,7 +420,8 @@ const isDone = (): boolean =>
 
 /**
  * Remembers that nothing is left to do on the video, unless something failed,
- * got put off or needs attention (subs without a language get reported every run).
+ * got put off or needs attention (subs without a language and subs kept in the
+ * container get reported every run until they are fixed).
  * Appending is safe for the same reason as in rememberKept.
  */
 const rememberDone = (): void => {
@@ -485,7 +519,8 @@ const saveSub = (sub: FFProbeStream): void => {
     if (free === undefined) {
         rmSync(tmpFile);
         log(`Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
-        rememberKept(sub);
+        keptStreams.push(sub);
+        setExitCode(EXIT_KEPT);
 
         return;
     }
@@ -585,7 +620,7 @@ const main = async (): Promise<void> => {
 
     if (untagged.length !== 0) {
         log(`Subtitle streams ${untagged.map((s) => s.index).join(', ')} have no language`);
-        process.exitCode = EXIT_UNTAGGED;
+        setExitCode(EXIT_UNTAGGED);
     }
 
     videoStat = statSync(videoPath);
@@ -594,9 +629,17 @@ const main = async (): Promise<void> => {
     // Extract the subs of every wanted language at once, leaving out the ones
     // whose extraction can't change anything so the video doesn't get read for
     // nothing (which is skipped entirely when none are left)
-    const subs = languages
-        .flatMap((lang) => findSubs(lang, data.streams))
-        .filter((sub) => !isPointless(sub, kept));
+    const wanted = languages.flatMap((lang) => findSubs(lang, data.streams));
+    const subs = wanted.filter((sub) => !isPointless(sub, kept));
+
+    // Streams kept on a previous run still need fixing by hand, keep reporting them
+    wanted
+        .filter((sub) => !subs.includes(sub) && kept.has(keptKey(sub)))
+        .forEach((sub) => {
+            log(`Keeping ${subLabel(sub)} in the container: a different file with that name exists`);
+            keptStreams.push(sub);
+            setExitCode(EXIT_KEPT);
+        });
 
     // The subs usually all end up removed from the container, so the remux is
     // made in the same pass instead of reading the whole video a second time
@@ -604,7 +647,8 @@ const main = async (): Promise<void> => {
 
     removeContainerSubs(prepared);
 
-    // Stat'd again since the remux replaced the video
+    // Both stat the video again since the remux replaced it
+    rememberKept(kept);
     rememberDone();
 };
 
