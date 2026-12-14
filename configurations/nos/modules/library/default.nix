@@ -71,6 +71,10 @@ in {
         failed=()
         untagged=()
         kept=()
+        # Named after the day the run started since it can go past midnight
+        day="$(date +%F)"
+        logs="$STATE_DIRECTORY/logs"
+        mkdir -p "$logs"
         dirs=(/data/{anime,history,movies,tv})
         state="$STATE_DIRECTORY/synced.json"
 
@@ -169,20 +173,23 @@ in {
         # done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
         # wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-library")
 
-        if [ "''${#failed[@]}" -ne 0 ]; then
-          printf '%s\n' "''${failed[@]#/data/}" |
-            ntfy-notify "manage-library failed on ''${#failed[@]} file(s)" "warning,clapper"
-        fi
+        # Usage: report <kind> <title> <tags> [files...]
+        # The lists can be way longer than what fits in a notification, so
+        # they go in a log file and the notification only points to it.
+        report() {
+          local kind="$1" title="$2" tags="$3"
+          shift 3
+          if [ "$#" -eq 0 ]; then return; fi
 
-        if [ "''${#untagged[@]}" -ne 0 ]; then
-          printf '%s\n' "''${untagged[@]#/data/}" |
-            ntfy-notify "''${#untagged[@]} file(s) have subtitles without a language" "question,clapper"
-        fi
+          local log="$logs/$day-$kind.log"
+          printf '%s\n' "''${@#/data/}" >"$log"
+          echo "$log" | ntfy-notify "$# $title" "$tags"
+        }
 
-        if [ "''${#kept[@]}" -ne 0 ]; then
-          printf '%s\n' "''${kept[@]#/data/}" |
-            ntfy-notify "''${#kept[@]} file(s) have subtitles kept in the container: a different file has their name" "pencil,clapper"
-        fi
+        report failed "file(s) failed in manage-library" "warning,clapper" "''${failed[@]}"
+        report untagged "file(s) have subtitles without a language" "question,clapper" "''${untagged[@]}"
+        report kept "file(s) have subtitles kept in the container: a different file has their name" \
+          "pencil,clapper" "''${kept[@]}"
       '';
     };
 
