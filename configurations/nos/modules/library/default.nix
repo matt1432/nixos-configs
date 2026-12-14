@@ -33,6 +33,10 @@ in {
     services.manage-library = {
       onFailure = ["manage-library-failure.service"];
 
+      # Restarting a run started by the timer starts its RuntimeMaxSec over,
+      # so it could still be running during the snapraid sync at 06:00
+      restartIfChanged = false;
+
       serviceConfig = {
         User = mainUser;
         Group = config.users.users.${mainUser}.group;
