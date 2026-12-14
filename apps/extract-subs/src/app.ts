@@ -48,15 +48,20 @@ const SPAWN_OPTS: SpawnSyncOptionsWithStringEncoding = {
  * @param keptFile  optional, a file that remembers which streams were kept in the
  *                  container because a different subtitle file had their name, so
  *                  later runs don't have to read the whole video again to find out
+ * @param doneFile  optional, a file that remembers which videos had nothing left to
+ *                  do, so later runs skip them without even probing them
  */
 const video = process.argv[2];
 const languages = process.argv[3]?.split(',');
 const keptFile = process.argv[4];
+const doneFile = process.argv[5];
 
 // Global Vars
 const subIndexes: number[] = [];
 // Streams that were extracted on a previous run
 let previouslyExtracted = 0;
+// If removing the subs from the container was put off until there's more free space
+let lackedSpace = false;
 let videoPath: string;
 let baseName: string;
 // The video's links, size and mtime, read once before anything rewrites it
@@ -248,6 +253,7 @@ const removeContainerSubs = (prepared: number[]): void => {
         // Don't fill up the drive with the remux
         if (!hasRoomForRemux()) {
             log('Not removing subtitle streams: not enough free space for the remux');
+            lackedSpace = true;
 
             return;
         }
@@ -355,6 +361,38 @@ const readKept = (): Set<string> =>
 const rememberKept = (sub: FFProbeStream): void => {
     if (keptFile) {
         appendFileSync(keptFile, `${keptKey(sub)}\n`);
+    }
+};
+
+/**
+ * Gets the line identifying the current state of the video in the done file. The
+ * link count is in it so a hardlinked video is looked at again once it's the only
+ * link left, and its subs can be removed from the container.
+ *
+ * @returns the line, without a newline
+ */
+const doneKey = (): string => {
+    const { size, mtimeMs, nlink } = statSync(videoPath);
+
+    return [videoPath, size, mtimeMs, nlink].join('\t');
+};
+
+/**
+ * @returns if a previous run left nothing to do on the video in its current state
+ */
+const isDone = (): boolean =>
+    Boolean(doneFile) &&
+    existsSync(doneFile) &&
+    readFileSync(doneFile, 'utf8').split('\n').includes(doneKey());
+
+/**
+ * Remembers that nothing is left to do on the video, unless something failed,
+ * got put off or needs attention (subs without a language get reported every run).
+ * Appending is safe for the same reason as in rememberKept.
+ */
+const rememberDone = (): void => {
+    if (doneFile && !process.exitCode && !lackedSpace) {
+        appendFileSync(doneFile, `${doneKey()}\n`);
     }
 };
 
@@ -522,6 +560,11 @@ const main = async (): Promise<void> => {
         .at(-1)!
         .replace(/\.[^.]*$/, '');
 
+    // Probing has to seek into the video, which adds up over a whole library
+    if (isDone()) {
+        return;
+    }
+
     // ffprobe the video file to see available sub tracks
     const data = await ffprobe(videoPath);
 
@@ -560,6 +603,9 @@ const main = async (): Promise<void> => {
     const prepared = extractSubs(subs, !isHardlinked() && hasRoomForRemux());
 
     removeContainerSubs(prepared);
+
+    // Stat'd again since the remux replaced the video
+    rememberDone();
 };
 
 // Check if there are 2 params
