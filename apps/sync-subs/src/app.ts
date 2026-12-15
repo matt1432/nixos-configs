@@ -848,14 +848,15 @@ const sync = async (state: State): Promise<void> => {
     const videos = new Map<string, string[]>();
 
     for (const srt of dirs.flatMap((dir) => findFiles(dir, '.srt'))) {
-        // Forced subs only have a few lines, which isn't enough to sync reliably
-        if (basename(srt).includes('.forced.')) {
-            continue;
-        }
-
         const video = findVideo(srt);
 
         if (!video) {
+            continue;
+        }
+
+        // Forced subs only have a few lines, which isn't enough to sync reliably.
+        // Only their suffix is checked since the video's name could have the word.
+        if (/forced/i.test(subLabel(srt, video))) {
             continue;
         }
 
