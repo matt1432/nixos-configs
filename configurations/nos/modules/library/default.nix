@@ -75,6 +75,8 @@ in {
         failed=()
         untagged=()
         kept=()
+        rejected=()
+        mislabeled=()
         # Named after the day the run started since it can go past midnight
         day="$(date +%F)"
         logs="$STATE_DIRECTORY/logs"
@@ -171,9 +173,11 @@ in {
         # # Transcribing takes a couple of minutes per audio track so the library is done
         # # over many nights.
         # while IFS=$'\t' read -r kind file reason; do
-        #   if [ "$kind" = FAILED ]; then
-        #     failed+=("$file (sync: $reason)")
-        #   fi
+        #   case "$kind" in
+        #     FAILED) failed+=("$file (sync: $reason)") ;;
+        #     REJECTED) rejected+=("$file ($reason)") ;;
+        #     MISLABELED) mislabeled+=("$file ($reason)") ;;
+        #   esac
         # done < <(sync-subs sync --state "$state" --limit 50 "''${dirs[@]}" </dev/null)
         # wait "$!" || failed+=("sync-subs exited with an error, see journalctl -u manage-library")
 
@@ -194,6 +198,10 @@ in {
         report untagged "file(s) have subtitles without a language" "question,clapper" "''${untagged[@]}"
         report kept "file(s) have subtitles kept in the container: a different file has their name" \
           "pencil,clapper" "''${kept[@]}"
+        report rejected "subtitle(s) weren't synced: the result couldn't be trusted" \
+          "pencil,clapper" "''${rejected[@]}"
+        report mislabeled "subtitle(s) aren't in the language of their name" \
+          "pencil,clapper" "''${mislabeled[@]}"
       '';
     };
 
