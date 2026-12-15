@@ -1,4 +1,8 @@
-import { spawnSync } from 'child_process';
+import {
+    type ChildProcessWithoutNullStreams,
+    spawn,
+    spawnSync,
+} from 'child_process';
 import { createHash } from 'crypto';
 import {
     constants,
@@ -14,6 +18,7 @@ import {
     writeFileSync,
 } from 'fs';
 import { basename, dirname, join } from 'path';
+import { createInterface } from 'readline';
 import { parseArgs } from 'util';
 
 /**
@@ -28,7 +33,8 @@ import { parseArgs } from 'util';
  * to the transcript. A subtitle only gets synced again when it or its video changes.
  *
  * Logs go to stderr. Subtitles that couldn't be synced are reported on stdout:
- * FAILED<TAB><srt path><TAB><reason>
+ * FAILED<TAB><srt path><TAB><reason>    something went wrong, e.g. the transcription
+ * REJECTED<TAB><srt path><TAB><reason>  the sync couldn't be trusted so the srt wasn't changed
  */
 
 const USAGE = [
@@ -48,6 +54,9 @@ const EXIT_TEMPFAIL = 75;
 const MAX_LOG_BYTES = 67_108_864; // 64 MiB
 const LOG_TAIL_LINES = 5;
 const PERCENT = 100;
+
+// Videos planned ahead of the one being synced, so the helper can decode their audio in advance
+const PLAN_AHEAD = 2;
 
 /**
  * When a sync is good enough to keep, based on the tests of the prototype:
@@ -110,8 +119,174 @@ interface AudioTrack {
     language?: string;
 }
 
+interface TranscribeJob {
+    index: number;
+    lang: string;
+    out: string;
+    video: string;
+}
+
+/** A video whose transcriptions were queued, ready to be synced */
+interface PlannedVideo {
+    /** the audio tracks that weren't transcribed yet */
+    fresh: Set<number>;
+    subs: { sameLanguage: boolean; srt: string; track?: AudioTrack }[];
+    /** audio index -> path of the transcript, or undefined if it failed */
+    transcripts: Map<number, Promise<string | undefined>>;
+    video: string;
+    videoFp: string;
+}
+
+/** Why a sync didn't happen: failed for errors, rejected when it couldn't be trusted */
+type SyncProblem = { kind: 'FAILED' | 'REJECTED'; reason: string } | undefined;
+
 /** Thrown when the GPU can't be used, the rest of the run is skipped */
 class GpuUnavailableError extends Error {}
+
+/**
+ * Keeps the helper's transcribe running for the whole run so the model only gets
+ * loaded once. Jobs are sent ahead of time so it can decode their audio while the
+ * GPU works on the current one. Results come back in the order of the jobs.
+ */
+class Transcriber {
+    private child?: ChildProcessWithoutNullStreams;
+    private pending: {
+        job: TranscribeJob;
+        reject: (e: Error) => void;
+        resolve: (ok: boolean) => void;
+    }[] = [];
+
+    private stderr: string[] = [];
+
+    /**
+     * @param job the audio track to transcribe and where to write its transcript
+     * @returns whether it worked
+     */
+    request(job: TranscribeJob): Promise<boolean> {
+        const done = new Promise<boolean>((resolve, reject) => {
+            this.pending.push({ job, reject, resolve });
+        });
+
+        // Jobs queued ahead get rejected together when the GPU is unavailable,
+        // which isn't an error until something waits on them
+        done.catch(() => undefined);
+        this.start().stdin.write(`${JSON.stringify(job)}\n`);
+
+        return done;
+    }
+
+    /** Waits for the helper to exit once every job is done. */
+    async close(): Promise<void> {
+        const { child } = this;
+
+        if (!child) {
+            return;
+        }
+
+        const exited = new Promise((resolve) => child.once('close', resolve));
+
+        child.stdin.end();
+        await exited;
+    }
+
+    /** Stops the helper without waiting for its jobs. */
+    kill(): void {
+        this.pending = [];
+        this.child?.kill();
+    }
+
+    private start(): ChildProcessWithoutNullStreams {
+        if (this.child) {
+            return this.child;
+        }
+
+        const child = spawn('sync-subs-helper', ['transcribe'], {
+            stdio: ['pipe', 'pipe', 'pipe'],
+        });
+
+        this.child = child;
+        this.stderr = [];
+
+        // Handled by the close event, e.g. writing a job after the helper crashed
+        child.on('error', () => undefined);
+        child.stdin.on('error', () => undefined);
+
+        createInterface({ input: child.stderr }).on('line', (line) => {
+            this.stderr = [...this.stderr, line].slice(-LOG_TAIL_LINES);
+        });
+        createInterface({ input: child.stdout }).on('line', (line) => {
+            this.onResult(line);
+        });
+        child.on('close', (code) => {
+            this.onExit(child, code);
+        });
+
+        return child;
+    }
+
+    private onResult(line: string): void {
+        let result: { error?: string; out?: string };
+
+        try {
+            result = JSON.parse(line) as typeof result;
+        }
+        catch {
+            console.error(`      Unexpected output of the helper: ${line}`);
+
+            return;
+        }
+
+        const next = this.pending.at(0);
+
+        if (!next || result.out !== next.job.out) {
+            console.error(`      Unexpected output of the helper: ${line}`);
+
+            return;
+        }
+
+        this.pending.shift();
+
+        if (result.error) {
+            console.error(`      ${result.error}`);
+        }
+        next.resolve(!result.error);
+    }
+
+    private onExit(
+        child: ChildProcessWithoutNullStreams,
+        code: number | null,
+    ): void {
+        if (child !== this.child) {
+            return;
+        }
+        this.child = undefined;
+
+        if (this.pending.length === 0) {
+            return;
+        }
+
+        console.error(this.stderr.map((line) => `      ${line}`).join('\n'));
+
+        const [current, ...rest] = this.pending;
+
+        if (code === EXIT_TEMPFAIL) {
+            this.pending = [];
+            [current, ...rest].forEach(({ reject }) => {
+                reject(new GpuUnavailableError());
+            });
+
+            return;
+        }
+
+        // It crashed on the current job, start over with the next ones
+        this.pending = [];
+        current.resolve(false);
+        rest.forEach(({ job, reject, resolve }) => {
+            this.pending.push({ job, reject, resolve });
+            this.start().stdin.write(`${JSON.stringify(job)}\n`);
+        });
+    }
+}
 
 const {
     positionals: [command, ...dirs],
@@ -337,29 +512,21 @@ const helper = (
 };
 
 /**
- * Gets the transcript of an audio track, from the cache when the video didn't change.
+ * Gets the transcript of an audio track, from the cache when the video didn't
+ * change or else by queuing its transcription.
  *
- * @param state the state, which keeps track of the cached transcripts
- * @param video the path of the video file
- * @param track the audio track to transcribe
+ * @param entry       the cached transcripts of the video
+ * @param transcriber the helper doing the transcriptions
+ * @param video       the path of the video file
+ * @param track       the audio track to transcribe
  * @returns the path of the transcript, or undefined if it failed
  */
-const getTranscript = (
-    state: State,
+const getTranscript = async (
+    entry: TranscriptState,
+    transcriber: Transcriber,
     video: string,
     track: AudioTrack,
-): string | undefined => {
-    const fp = videoFingerprint(video);
-    const cached = state.transcripts[video];
-
-    if (cached?.video !== fp) {
-        Object.values(cached?.tracks ?? {}).forEach((file) => {
-            rmSync(file, { force: true });
-        });
-        state.transcripts[video] = { tracks: {}, video: fp };
-    }
-
-    const entry = state.transcripts[video];
+): Promise<string | undefined> => {
     const existing = entry.tracks[track.index];
 
     if (existing && existsSync(existing)) {
@@ -371,17 +538,14 @@ const getTranscript = (
         .digest('hex');
     const file = join(transcriptsDir, `${name}.json`);
 
-    console.error(`    Transcribing audio track ${track.index}`);
-
-    const { status } = helper([
-        'transcribe',
+    const ok = await transcriber.request({
+        index: track.index,
+        lang: shortLanguage(track.language) ?? 'auto',
+        out: file,
         video,
-        String(track.index),
-        shortLanguage(track.language) ?? 'auto',
-        file,
-    ]);
+    });
 
-    if (status !== 0) {
+    if (!ok) {
         return undefined;
     }
 
@@ -446,20 +610,23 @@ const rejectReason = (
  * @param srt          the path of the subtitle file
  * @param transcript   the path of the transcript to sync to
  * @param sameLanguage whether the subs are in the language of the transcript
- * @returns why it failed, or undefined if it worked
+ * @returns why it didn't happen, or undefined if it worked
  */
 const syncSub = (
     srt: string,
     transcript: string,
     sameLanguage: boolean,
-): string | undefined => {
+): SyncProblem => {
     const tmp = join(dirname(srt), TMP_NAME);
 
     try {
         const { status, stdout } = helper(['sync', srt, transcript, tmp]);
 
         if (status !== 0) {
-            return 'the helper crashed, see the logs';
+            return {
+                kind: 'FAILED',
+                reason: 'the helper crashed, see the logs',
+            };
         }
 
         const report = JSON.parse(stdout) as Report;
@@ -473,7 +640,7 @@ const syncSub = (
         );
 
         if (reason) {
-            return reason;
+            return { kind: 'REJECTED', reason };
         }
 
         // Overwrite in place to keep the owner and permissions of the srt
@@ -546,11 +713,117 @@ const pickTrack = (
 };
 
 /**
+ * Probes a video and queues the transcriptions its subtitles need.
+ *
+ * @param state       the state, which keeps track of the cached transcripts
+ * @param transcriber the helper doing the transcriptions
+ * @param video       the path of the video file
+ * @param subs        the paths of its subtitle files to sync
+ * @returns the video, ready to be synced once its transcripts are done
+ */
+const planVideo = (
+    state: State,
+    transcriber: Transcriber,
+    video: string,
+    subs: string[],
+): PlannedVideo => {
+    const tracks = audioTracks(video);
+    const videoFp = videoFingerprint(video);
+    const cached = state.transcripts[video];
+
+    if (cached?.video !== videoFp) {
+        Object.values(cached?.tracks ?? {}).forEach((file) => {
+            rmSync(file, { force: true });
+        });
+        state.transcripts[video] = { tracks: {}, video: videoFp };
+    }
+
+    const entry = state.transcripts[video];
+    const planned: PlannedVideo = {
+        fresh: new Set(),
+        subs: subs.map((srt) => ({ srt, ...pickTrack(srt, video, tracks) })),
+        transcripts: new Map(),
+        video,
+        videoFp,
+    };
+
+    for (const { track } of planned.subs) {
+        if (!track || planned.transcripts.has(track.index)) {
+            continue;
+        }
+
+        const existing = entry.tracks[track.index];
+
+        if (!existing || !existsSync(existing)) {
+            planned.fresh.add(track.index);
+        }
+        planned.transcripts.set(
+            track.index,
+            getTranscript(entry, transcriber, video, track),
+        );
+    }
+
+    return planned;
+};
+
+/**
+ * Syncs the subtitles of a video once its transcripts are done.
+ *
+ * @param state   the state, which remembers what happened to each subtitle
+ * @param planned the video and its subtitles
+ */
+const syncVideo = async (
+    state: State,
+    planned: PlannedVideo,
+): Promise<void> => {
+    const { fresh, subs, transcripts, video, videoFp } = planned;
+
+    console.error(`\n${video}`);
+
+    for (const { sameLanguage, srt, track } of subs) {
+        console.error(`  Syncing ${subLabel(srt, video)}`);
+
+        let problem: SyncProblem;
+
+        if (!track) {
+            problem = { kind: 'FAILED', reason: 'no audio track' };
+        }
+        else {
+            if (fresh.delete(track.index)) {
+                console.error(`    Transcribing audio track ${track.index}`);
+            }
+
+            const transcript = await transcripts.get(track.index);
+
+            problem = transcript
+                ? syncSub(srt, transcript, sameLanguage)
+                : {
+                      kind: 'FAILED',
+                      reason: 'transcription failed, see the logs',
+                  };
+        }
+
+        if (problem) {
+            console.error(
+                `    ${problem.kind === 'FAILED' ? 'Failed' : 'Rejected'}: ${problem.reason}`,
+            );
+            console.log(`${problem.kind}\t${srt}\t${problem.reason}`);
+        }
+
+        state.subs[srt] = {
+            ...(problem ? { failed: problem.reason } : {}),
+            srt: hashFile(srt),
+            video: videoFp,
+        };
+    }
+};
+
+/**
  * Syncs the subtitles that are new or changed, video by video.
  *
  * @param state the state, which is saved after each video
  */
-const sync = (state: State): void => {
+const sync = async (state: State): Promise<void> => {
     // Group the subtitles by video so each audio track only gets transcribed once
     const videos = new Map<string, string[]>();
 
@@ -580,55 +853,37 @@ const sync = (state: State): void => {
 
     console.error(`${videos.size} video(s) have subtitles to sync`);
 
-    let count = 0;
+    const todo = [...videos];
 
-    for (const [video, subs] of videos) {
-        if (limit > 0 && count >= limit) {
-            console.error(
-                `Reached the limit of ${limit} videos, the rest will be synced on the next run`,
-            );
-            break;
-        }
-        count++;
-
-        const tracks = audioTracks(video);
-        const fp = videoFingerprint(video);
-
-        console.error(`\n${video}`);
-
-        for (const srt of subs) {
-            console.error(`  Syncing ${subLabel(srt, video)}`);
-
-            const { sameLanguage, track } = pickTrack(srt, video, tracks);
-            let reason: string | undefined;
-
-            if (!track) {
-                reason = 'no audio track';
-            }
-            else {
-                const transcript = getTranscript(state, video, track);
-
-                reason = transcript
-                    ? syncSub(srt, transcript, sameLanguage)
-                    : 'transcription failed, see the logs';
-            }
-
-            if (reason) {
-                console.error(`    Failed: ${reason}`);
-                console.log(`FAILED\t${srt}\t${reason}`);
-            }
-
-            state.subs[srt] = {
-                ...(reason ? { failed: reason } : {}),
-                srt: hashFile(srt),
-                video: fp,
-            };
-        }
-
-        writeState(state);
+    if (limit > 0 && todo.length > limit) {
+        console.error(
+            `Only syncing ${limit} of them, the rest will be synced on the next runs`,
+        );
+        todo.length = limit;
     }
 
-    console.error(`Processed ${count} video(s)`);
+    const transcriber = new Transcriber();
+    const planned: PlannedVideo[] = [];
+
+    try {
+        for (let i = 0; i < todo.length; i++) {
+            while (planned.length < Math.min(i + 1 + PLAN_AHEAD, todo.length)) {
+                const [video, subs] = todo[planned.length];
+
+                planned.push(planVideo(state, transcriber, video, subs));
+            }
+
+            await syncVideo(state, planned[i]);
+            writeState(state);
+        }
+    }
+    catch (e: unknown) {
+        transcriber.kill();
+        throw e;
+    }
+
+    await transcriber.close();
+    console.error(`Processed ${todo.length} video(s)`);
 };
 
 /**
@@ -659,7 +914,7 @@ const prune = (state: State): void => {
 /**
  * Where the magic happens.
  */
-const main = (): void => {
+const main = async (): Promise<void> => {
     mkdirSync(transcriptsDir, { recursive: true });
 
     const state = readState();
@@ -669,7 +924,7 @@ const main = (): void => {
     }
     else {
         try {
-            sync(state);
+            await sync(state);
         }
         catch (e: unknown) {
             if (!(e instanceof GpuUnavailableError)) {
@@ -695,4 +950,7 @@ if (
     process.exit(1);
 }
 
-main();
+main().catch((e: unknown) => {
+    console.error(e);
+    process.exitCode = 1;
+});

@@ -1,10 +1,15 @@
 """GPU side of sync-subs: transcribes audio tracks and syncs srt files to them.
 
 Usage:
-    sync-subs-helper transcribe VIDEO AUDIO_INDEX LANG|auto OUT_JSON
+    sync-subs-helper transcribe < JOBS
     sync-subs-helper sync SRT TRANSCRIPT_JSON OUT_SRT
 
-`transcribe` writes {"language": str, "words": [{"w", "s", "e"}]} to OUT_JSON.
+`transcribe` loads the model once and reads one job per line on stdin as JSON:
+{"video": str, "index": int, "lang": str|"auto", "out": str}. It writes
+{"language": str, "words": [{"w", "s", "e"}]} to each job's `out` and prints
+one line per job on stdout, in order: {"out": str} or {"out": str, "error": str}.
+The audio of the next job is decoded while the current one is transcribed.
+
 `sync` writes the synced srt to OUT_SRT and prints a report as JSON on stdout.
 The caller decides whether the report is good enough to keep the result.
 
@@ -14,20 +19,24 @@ Exit codes: 0 ok, 1 failure, 75 the GPU is unavailable so try again later.
 import bisect
 import json
 import math
+import queue
 import re
 import statistics
 import subprocess
 import sys
+import threading
 import unicodedata
 from collections import Counter
 
 EXIT_FAILURE = 1
 EXIT_TEMPFAIL = 75
 
-# Transcription
-WHISPER_MODEL = "large-v3"
+# Transcription: turbo transcribes almost twice as fast as large-v3 and syncs as well
+WHISPER_MODEL = "large-v3-turbo"
 SAMPLE_RATE = 16000
-BATCH_SIZE = 8
+BATCH_SIZE = 16
+# Each decoded track takes ~200MB of memory
+DECODE_AHEAD = 2
 
 # Global sync
 MAX_SHIFT = 600  # seconds
@@ -121,7 +130,24 @@ def load_audio(video, index):
     return np.frombuffer(out, np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(video, index, lang, out):
+def decode_jobs(jobs):
+    """Reads the jobs on stdin and decodes their audio, a few ahead of the GPU."""
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        job = json.loads(line)
+        try:
+            jobs.put((job, load_audio(job["video"], int(job["index"])), None))
+        except subprocess.CalledProcessError as e:
+            error = e.stderr.decode(errors="replace").strip().split("\n")[-1]
+            jobs.put((job, None, f"couldn't decode the audio: {error}"))
+        # The GPU would wait forever for a job if this thread died
+        except Exception as e:
+            jobs.put((job, None, f"couldn't decode the audio: {e}"))
+    jobs.put(None)
+
+
+def transcribe():
     import torch
     import whisperx
 
@@ -129,36 +155,45 @@ def transcribe(video, index, lang, out):
         print("CUDA is unavailable", file=sys.stderr)
         return EXIT_TEMPFAIL
 
-    audio = load_audio(video, int(index))
-    language = None if lang == "auto" else lang
+    # whisperx prints some of its logs on stdout, which is only for the results
+    results, sys.stdout = sys.stdout, sys.stderr
+
+    jobs = queue.Queue(DECODE_AHEAD)
+    threading.Thread(target=decode_jobs, args=(jobs,), daemon=True).start()
 
     try:
-        model = whisperx.load_model(
-            WHISPER_MODEL, "cuda", compute_type="float16", language=language
-        )
-        result = model.transcribe(audio, batch_size=BATCH_SIZE, language=language)
-        del model
-        torch.cuda.empty_cache()
+        model = whisperx.load_model(WHISPER_MODEL, "cuda", compute_type="float16")
+        aligners = {}
 
-        align_model, meta = whisperx.load_align_model(
-            language_code=result["language"], device="cuda"
-        )
-        aligned = whisperx.align(
-            result["segments"], align_model, meta, audio, "cuda"
-        )
+        while (item := jobs.get()) is not None:
+            job, audio, error = item
+            if error:
+                print(json.dumps({"out": job["out"], "error": error}), file=results, flush=True)
+                continue
+
+            language = None if job["lang"] == "auto" else job["lang"]
+            result = model.transcribe(audio, batch_size=BATCH_SIZE, language=language)
+
+            code = result["language"]
+            if code not in aligners:
+                aligners[code] = whisperx.load_align_model(language_code=code, device="cuda")
+            align_model, meta = aligners[code]
+            aligned = whisperx.align(result["segments"], align_model, meta, audio, "cuda")
+
+            words = [
+                {"w": w["word"], "s": round(w["start"], 3), "e": round(w["end"], 3)}
+                for s in aligned["segments"]
+                for w in s.get("words", [])
+                if "start" in w
+            ]
+            with open(job["out"], "w") as f:
+                json.dump({"language": code, "words": words}, f)
+            print(f"{len(words)} words in {code}", file=sys.stderr)
+            print(json.dumps({"out": job["out"]}), file=results, flush=True)
     except torch.cuda.OutOfMemoryError:
         print("Not enough GPU memory", file=sys.stderr)
         return EXIT_TEMPFAIL
 
-    words = [
-        {"w": w["word"], "s": round(w["start"], 3), "e": round(w["end"], 3)}
-        for s in aligned["segments"]
-        for w in s.get("words", [])
-        if "start" in w
-    ]
-    with open(out, "w") as f:
-        json.dump({"language": result["language"], "words": words}, f)
-    print(f"{len(words)} words in {result['language']}", file=sys.stderr)
     return 0
 
 
@@ -458,8 +493,8 @@ def sync(srt, transcript, out):
 
 def main():
     args = sys.argv[1:]
-    if args[:1] == ["transcribe"] and len(args) == 5:
-        return transcribe(*args[1:])
+    if args == ["transcribe"]:
+        return transcribe()
     if args[:1] == ["sync"] and len(args) == 4:
         return sync(*args[1:])
     print(__doc__, file=sys.stderr)
