@@ -35,6 +35,7 @@ import { parseArgs } from 'util';
  * Logs go to stderr. Subtitles that couldn't be synced are reported on stdout:
  * FAILED<TAB><srt path><TAB><reason>    something went wrong, e.g. the transcription
  * REJECTED<TAB><srt path><TAB><reason>  the sync couldn't be trusted so the srt wasn't changed
+ * MISLABELED<TAB><srt path><TAB><reason> the srt isn't in the language of its name
  */
 
 const USAGE = [
@@ -86,6 +87,46 @@ const LANGUAGES: Record<string, string[]> = {
     ja: ['jpn'],
     pt: ['por'],
 };
+
+/**
+ * Common short words of each language, to tell which one a subtitle is in.
+ * Words shared by many of them (e.g. 'la', 'de') are left out.
+ */
+const COMMON_WORDS: Record<string, Set<string>> = {
+    de: new Set(
+        'der die das und ich nicht du ist es sie wir ein eine zu mit was den ja mir auf'.split(
+            ' ',
+        ),
+    ),
+    en: new Set(
+        'the and you to of is that it what this me my your we don have not be are was with for'.split(
+            ' ',
+        ),
+    ),
+    es: new Set(
+        'el que y no es en los por un una lo se me qué mi con para está eso'.split(
+            ' ',
+        ),
+    ),
+    fr: new Set(
+        'le les et vous est je tu pas un une ce il ne des du mais qui on nous moi ça'.split(
+            ' ',
+        ),
+    ),
+    it: new Set(
+        'il che di non è un per sono mi ho ma cosa lo ti questo una gli del'.split(
+            ' ',
+        ),
+    ),
+    pt: new Set(
+        'o que não de e é um você uma eu se os para com isso está do da me'.split(
+            ' ',
+        ),
+    ),
+};
+// Out of 3,000 srt files of the library, only a French one named English was flagged
+const MIN_WORDS_TO_GUESS = 100;
+const MIN_COMMON_SHARE = 0.2;
 
 interface SubState {
     /** why syncing failed for this exact srt and video */
@@ -141,7 +182,13 @@ interface TranscribeJob {
 interface PlannedVideo {
     /** the audio tracks that weren't transcribed yet */
     fresh: Set<number>;
-    subs: { sameLanguage: boolean; srt: string; track?: AudioTrack }[];
+    subs: {
+        sameLanguage: boolean;
+        srt: string;
+        track?: AudioTrack;
+        /** the language the srt is actually in, when it isn't the one in its name */
+        wrongLanguage?: string;
+    }[];
     /** audio index -> path of the transcript, or undefined if it failed */
     transcripts: Map<number, Promise<string | undefined>>;
     video: string;
@@ -149,7 +196,14 @@ interface PlannedVideo {
 }
 
 /** Why a sync didn't happen: failed for errors, rejected when it couldn't be trusted */
-type SyncProblem = { kind: 'FAILED' | 'REJECTED'; reason: string } | undefined;
+type SyncProblem =
+    { kind: 'FAILED' | 'MISLABELED' | 'REJECTED'; reason: string } | undefined;
+
+const PROBLEM_LABELS = {
+    FAILED: 'Failed',
+    MISLABELED: 'Mislabeled',
+    REJECTED: 'Rejected',
+};
 
 /** Thrown when the GPU can't be used, the rest of the run is skipped */
 class GpuUnavailableError extends Error {}
@@ -710,6 +764,41 @@ const backup = (state: State): void => {
 };
 
 /**
+ * Guesses the language of a subtitle file from its most common words.
+ *
+ * @param srt   the path of the subtitle file
+ * @param label the language in its name, e.g. 'en'
+ * @returns the language it is in, if it clearly isn't the one in its name
+ */
+const wrongLanguage = (srt: string, label?: string): string | undefined => {
+    if (!label || !(label in COMMON_WORDS)) {
+        return undefined;
+    }
+
+    const words =
+        readFileSync(srt, 'utf8')
+            .replace(/<[^>]+>|\{[^}]*\}|\d+:\d+:\d+[,.]\d+|-->/g, ' ')
+            .toLowerCase()
+            .match(/\p{L}+/gu) ?? [];
+
+    if (words.length < MIN_WORDS_TO_GUESS) {
+        return undefined;
+    }
+
+    const share = (lang: string): number =>
+        words.filter((w) => COMMON_WORDS[lang].has(w)).length / words.length;
+    const [best] = Object.keys(COMMON_WORDS)
+        .map((lang) => [lang, share(lang)] as const)
+        .sort((a, b) => b[1] - a[1]);
+
+    return best[0] !== label &&
+        best[1] >= MIN_COMMON_SHARE &&
+        share(label) < best[1] / 2
+        ? best[0]
+        : undefined;
+};
+
+/**
  * Picks the audio track to sync a subtitle file to: the one in the language
  * of the subs, or else the first one which is usually the original. Translated
  * subs can then only be synced on the timing of the speech.
@@ -761,14 +850,18 @@ const planVideo = (
     const entry = state.transcripts[video];
     const planned: PlannedVideo = {
         fresh: new Set(),
-        subs: subs.map((srt) => ({ srt, ...pickTrack(srt, video, tracks) })),
+        subs: subs.map((srt) => ({
+            srt,
+            ...pickTrack(srt, video, tracks),
+            wrongLanguage: wrongLanguage(srt, subLanguage(srt, video)),
+        })),
         transcripts: new Map(),
         video,
         videoFp,
     };
 
-    for (const { track } of planned.subs) {
-        if (!track || planned.transcripts.has(track.index)) {
+    for (const { track, wrongLanguage: other } of planned.subs) {
+        if (!track || other || planned.transcripts.has(track.index)) {
             continue;
         }
 
@@ -800,12 +893,18 @@ const syncVideo = async (
 
     console.error(`\n${video}`);
 
-    for (const { sameLanguage, srt, track } of subs) {
+    for (const { sameLanguage, srt, track, wrongLanguage: other } of subs) {
         console.error(`  Syncing ${subLabel(srt, video)}`);
 
         let problem: SyncProblem;
 
-        if (!track) {
+        if (other) {
+            problem = {
+                kind: 'MISLABELED',
+                reason: `its words are in ${other}, not ${subLanguage(srt, video)}`,
+            };
+        }
+        else if (!track) {
             problem = { kind: 'FAILED', reason: 'no audio track' };
         }
         else {
@@ -825,7 +924,7 @@ const syncVideo = async (
 
         if (problem) {
             console.error(
-                `    ${problem.kind === 'FAILED' ? 'Failed' : 'Rejected'}: ${problem.reason}`,
+                `    ${PROBLEM_LABELS[problem.kind]}: ${problem.reason}`,
             );
             console.log(`${problem.kind}\t${srt}\t${problem.reason}`);
         }
