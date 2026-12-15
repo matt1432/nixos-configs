@@ -28,9 +28,11 @@ import { parseArgs } from 'util';
  * Saves an untouched copy of every new or replaced srt file as `<srt>.bak`.
  * Run it before anything else modifies the subtitles.
  *
- * sync-subs sync --state FILE [--limit N] DIR...
+ * sync-subs sync --state FILE [--limit N] [--transcribe-only] DIR...
  * Transcribes the audio of the videos with whisper and syncs their subtitles
  * to the transcript. A subtitle only gets synced again when it or its video changes.
+ * With --transcribe-only, only the transcripts get cached and no srt file is
+ * touched, e.g. to get ahead while the files can't be changed.
  *
  * Logs go to stderr. Subtitles that couldn't be synced are reported on stdout:
  * FAILED<TAB><srt path><TAB><reason>    something went wrong, e.g. the transcription
@@ -40,7 +42,7 @@ import { parseArgs } from 'util';
 
 const USAGE = [
     'Usage: sync-subs backup --state FILE DIR...',
-    '       sync-subs sync --state FILE [--limit N] DIR...',
+    '       sync-subs sync --state FILE [--limit N] [--transcribe-only] DIR...',
 ].join('\n');
 
 const VIDEO_EXTENSIONS = ['mkv', 'mp4', 'avi'];
@@ -360,6 +362,7 @@ const {
     allowPositionals: true,
     options: {
         limit: { default: '0', type: 'string' },
+        'transcribe-only': { default: false, type: 'boolean' },
         state: { type: 'string' },
     },
 });
@@ -367,6 +370,7 @@ const {
 const statePath = args.state ?? '';
 const transcriptsDir = join(dirname(statePath), 'transcripts');
 const limit = Number(args.limit);
+const transcribeOnly = args['transcribe-only'];
 
 /**
  * @param path the file to hash
@@ -938,6 +942,35 @@ const syncVideo = async (
 };
 
 /**
+ * Waits for the transcripts of a video without syncing its subtitles, which
+ * are left as they are so a later sync picks them up from the cache.
+ *
+ * @param planned the video and its subtitles
+ */
+const transcribeVideo = async (planned: PlannedVideo): Promise<void> => {
+    const { fresh, subs, transcripts, video } = planned;
+
+    console.error(`\n${video}`);
+
+    for (const { srt, wrongLanguage: other } of subs) {
+        if (other) {
+            console.error(
+                `  Skipping ${subLabel(srt, video)}: its words are in ${other}`,
+            );
+        }
+    }
+
+    for (const [index, transcript] of transcripts) {
+        if (fresh.has(index)) {
+            console.error(`  Transcribing audio track ${index}`);
+        }
+        if (!(await transcript)) {
+            console.error(`    Failed to transcribe audio track ${index}`);
+        }
+    }
+};
+
+/**
  * Syncs the subtitles that are new or changed, video by video.
  *
  * @param state the state, which is saved after each video
@@ -993,7 +1026,9 @@ const sync = async (state: State): Promise<void> => {
                 planned.push(planVideo(state, transcriber, video, subs));
             }
 
-            await syncVideo(state, planned[i]);
+            await (transcribeOnly
+                ? transcribeVideo(planned[i])
+                : syncVideo(state, planned[i]));
             writeState(state);
         }
     }
