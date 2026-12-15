@@ -59,13 +59,18 @@ const PERCENT = 100;
 const PLAN_AHEAD = 2;
 
 /**
- * When a sync is good enough to keep, based on the tests of the prototype:
- * a wrong episode gets cut in many short segments that each match a few
- * random words, while a real one only has a few segments (cuts or drift).
+ * When a sync is good enough to keep, based on tests with real pairs and with
+ * subs paired with the wrong episode or video: a wrong episode gets cut in many
+ * short segments that each match a few random words, which get merged back into
+ * their neighbors, and few of its cues match what is said around them.
  */
-const MAX_SHORT_SEGMENT_SHARE = 0.05;
+const MAX_MERGED_SHARE = 0.3;
 const MIN_WINDOW_CUES = 10;
-// Same language: most cues share rare words with what is said around them
+// Same language: most cues share rare words with what is said around them.
+// Real pairs were at 65% or more and wrong episodes at 42% or less.
+const MIN_ANCHORED_ALL = 0.55;
+// Except in parts whisper can't hear well, e.g. songs or action scenes, which
+// are fine as long as they keep the offset of the cues next to them
 const MIN_ANCHORED = 0.5;
 // Translated subs: only the timing can be compared
 const MIN_SPEECH = 0.5;
@@ -108,10 +113,16 @@ interface Report {
     cues: number;
     error?: string;
     segments?: { cues: number; from: string; offset: number }[];
-    short_segment_cues: number;
+    merged_cues: number;
     snapped_cues?: number;
     split_cues?: number;
-    windows: { anchored: number; cues: number; from: string; speech: number }[];
+    windows: {
+        anchored: number;
+        cues: number;
+        from: string;
+        speech: number;
+        steady: boolean;
+    }[];
 }
 
 interface AudioTrack {
@@ -575,16 +586,25 @@ const rejectReason = (
         return report.error;
     }
 
-    const shortShare = report.short_segment_cues / report.cues;
+    const mergedShare = report.merged_cues / report.cues;
 
-    if (shortShare > MAX_SHORT_SEGMENT_SHARE) {
-        return `${percent(shortShare)} of the cues don't match the rest, wrong episode?`;
+    if (mergedShare > MAX_MERGED_SHARE) {
+        return `${percent(mergedShare)} of the cues don't match the rest, wrong episode?`;
     }
 
     const windows = report.windows.filter((w) => w.cues >= MIN_WINDOW_CUES);
 
     if (sameLanguage) {
-        const bad = windows.find((w) => w.anchored < MIN_ANCHORED);
+        const cues = report.windows.reduce((sum, w) => sum + w.cues, 0);
+        const anchored =
+            report.windows.reduce((sum, w) => sum + w.anchored * w.cues, 0) /
+            Math.max(cues, 1);
+
+        if (anchored < MIN_ANCHORED_ALL) {
+            return `only ${percent(anchored)} of the cues match the audio, wrong episode?`;
+        }
+
+        const bad = windows.find((w) => w.anchored < MIN_ANCHORED && !w.steady);
 
         return bad
             ? `only ${percent(bad.anchored)} of the cues match the audio after ${bad.from}`
@@ -597,7 +617,7 @@ const rejectReason = (
         return `too many cuts (${segments}) to trust a sync without matching words`;
     }
 
-    const bad = windows.find((w) => w.speech < MIN_SPEECH);
+    const bad = windows.find((w) => w.speech < MIN_SPEECH && !w.steady);
 
     return bad
         ? `the cues don't line up with speech after ${bad.from}`

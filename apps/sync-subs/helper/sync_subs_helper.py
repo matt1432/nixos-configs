@@ -54,7 +54,8 @@ MIN_DELTAS = 5
 
 # Report
 WINDOW = 300  # seconds
-MIN_SEGMENT = 20  # cues, shorter runs of the same offset are suspicious
+MIN_SEGMENT = 20  # anchored cues, shorter runs of the same offset are suspicious
+STEADY = 1.0  # seconds, offsets closer than this in a window are the same part
 
 # Spoiler splitting
 SPLIT_MIN_DURATION = 2.0
@@ -348,10 +349,53 @@ class Syncer:
             else:
                 self.runs.append([i, i, o])
 
+        self.merged = self.merge_short_runs()
         self.fine_tune_runs()
         self.offsets = [o for a, b, o in self.runs for _ in range(a, b + 1)]
         snapped = self.snap_cues()
         return scale, snapped
+
+    def merge_short_runs(self):
+        """Gives short runs the offset of a neighbor run, whichever fits them best.
+
+        Cues whisper can't hear well (songs, shouting, counting) or lines said more
+        than once get pulled to wherever their words are said again, which would
+        move them far from the cues around them. A real cut shows up as a lasting
+        change of offset instead, which leaves a run on each side with many cues
+        matching what is said.
+        """
+        def anchored(run):
+            a, b, o = run
+            return sum(
+                self.score(i, self.starts[i], self.ends[i], o)[1] >= RARE_WORD
+                for i in range(a, b + 1)
+            )
+
+        merged = set()
+        while len(self.runs) > 1:
+            counts = [anchored(run) for run in self.runs]
+            short = [r for r, n in enumerate(counts) if n < MIN_SEGMENT]
+            if not short:
+                break
+            r = min(short, key=lambda r: counts[r])
+            a, b, _ = self.runs[r]
+            neighbors = [self.runs[n][2] for n in (r - 1, r + 1) if 0 <= n < len(self.runs)]
+            self.runs[r][2] = max(
+                neighbors,
+                key=lambda o: sum(
+                    self.score(i, self.starts[i], self.ends[i], o)[0] for i in range(a, b + 1)
+                ),
+            )
+            merged.update(range(a, b + 1))
+
+            runs = []
+            for run in self.runs:
+                if runs and runs[-1][2] == run[2]:
+                    runs[-1][1] = run[1]
+                else:
+                    runs.append(run)
+            self.runs = runs
+        return len(merged)
 
     def fine_tune_runs(self):
         """Cue starts should come just before their first spoken words."""
@@ -385,15 +429,17 @@ class Syncer:
     def windows(self):
         """Share of cues with anchor words, and speech overlap, per window."""
         windows = {}
+        run_of = [r for r, (a, b, _) in enumerate(self.runs) for _ in range(a, b + 1)]
         for i in range(len(self.cues)):
             if not self.toks[i]:
                 continue
             s, e = self.timed(i)
             _, anchors = self.score(i, s, e, 0)
             w = windows.setdefault(
-                int(s // WINDOW), {"cues": 0, "anchored": 0, "speech": []}
+                int(s // WINDOW), {"cues": 0, "anchored": 0, "speech": [], "runs": set()}
             )
             w["cues"] += 1
+            w["runs"].add(run_of[i])
             w["anchored"] += anchors >= RARE_WORD
             w["speech"].append(self.tr.overlap(s, e))
         return [
@@ -402,9 +448,23 @@ class Syncer:
                 "cues": w["cues"],
                 "anchored": round(w["anchored"] / w["cues"], 3),
                 "speech": round(statistics.mean(w["speech"]), 3),
+                "steady": self.steady(k, w["runs"]),
             }
             for k, w in sorted(windows.items())
         ]
+
+    def steady(self, k, runs):
+        """Whether a window has about the same offset as the cues next to it, so it
+        is backed by what is matched there even if what is said in it couldn't be
+        matched, e.g. songs or action scenes."""
+        offsets = [self.runs[r][2] for r in runs]
+        if max(offsets) - min(offsets) > STEADY:
+            return False
+        return any(
+            self.timed(self.runs[r][0])[0] < k * WINDOW
+            or self.timed(self.runs[r][1])[0] >= (k + 1) * WINDOW
+            for r in runs
+        )
 
     def split_point(self, s, e, lines, second_line):
         """Where the next speaker starts: the biggest pause near the expected spot."""
@@ -481,9 +541,7 @@ def sync(srt, transcript, out):
             }
             for a, b, o in syncer.runs
         ],
-        "short_segment_cues": sum(
-            b - a + 1 for a, b, _ in syncer.runs if b - a + 1 < MIN_SEGMENT
-        ),
+        "merged_cues": syncer.merged,
         "snapped_cues": snapped,
         "split_cues": splits,
         "windows": syncer.windows(),
