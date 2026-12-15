@@ -135,8 +135,19 @@ in {
         )
         exec 3>&-
 
-        # TODO: The subtitle extraction above is taking a very long time and the steps
-        # below haven't run yet. They're disabled until extraction is done so I can be
+        echo "==> Fixing mkv files that can't be seeked in on Android TV"
+        # Remux mkv files whose seek index isn't listed at the start of the file, which
+        # ExoPlayer needs to seek when direct playing. Runs after the steps above since
+        # they rewrite files. Also turns mp4 files with a .mkv extension into real mkv files.
+        while IFS=$'\t' read -r kind file reason; do
+          case "$kind" in
+            FAILED) failed+=("$file (seek fix: $reason)") ;;
+            NOT_MKV) convert-mkv "mkv" "$file" </dev/null || failed+=("$file (mp4 named mkv to mkv)") ;;
+          esac
+        done < <(fix-mkv-seek --state "$STATE_DIRECTORY/seek-checked.json" "''${dirs[@]}" </dev/null)
+        wait "$!" || failed+=("fix-mkv-seek exited with an error, see journalctl -u manage-library")
+
+        # TODO: The steps below haven't run yet. They're disabled until I can be
         # there to test them in case anything goes wrong.
         #
         # TODO: Once they're back, add back the following triggers in jellyfin:
@@ -144,19 +155,8 @@ in {
         # "Generate Trickplay Images" Daily at 08:00 with time limit of 4h
         # "Detect and Analyze Media Segments" Daily at 12:00 AM
         # "Media Segment Scan" Every 12 hours
+        # And turn back on "Automatically Analyze New Media" in the General settings of Intro Skipper
 
-        # echo "==> Fixing mkv files that can't be seeked in on Android TV"
-        # # Remux mkv files whose seek index isn't listed at the start of the file, which
-        # # ExoPlayer needs to seek when direct playing. Runs after the steps above since
-        # # they rewrite files. Also turns mp4 files with a .mkv extension into real mkv files.
-        # while IFS=$'\t' read -r kind file reason; do
-        #   case "$kind" in
-        #     FAILED) failed+=("$file (seek fix: $reason)") ;;
-        #     NOT_MKV) convert-mkv "mkv" "$file" </dev/null || failed+=("$file (mp4 named mkv to mkv)") ;;
-        #   esac
-        # done < <(fix-mkv-seek --state "$STATE_DIRECTORY/seek-checked.json" "''${dirs[@]}" </dev/null)
-        # wait "$!" || failed+=("fix-mkv-seek exited with an error, see journalctl -u manage-library")
-        #
         # echo "==> Backing up new subtitles"
         # # Keep an untouched copy of new subs before anything modifies them
         # sync-subs backup --state "$state" "''${dirs[@]}" </dev/null ||
