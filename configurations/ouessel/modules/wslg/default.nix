@@ -27,6 +27,8 @@
 
   winCursors = "/mnt/c/Windows/Cursors";
 in {
+  imports = [./clipboard-images];
+
   programs.dconf.enable = true;
 
   wsl.startMenuLaunchers = true;
