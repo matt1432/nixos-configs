@@ -31,6 +31,8 @@ import { parseArgs } from 'util';
  * sync-subs sync --state FILE [--limit N] [--transcribe-only] DIR...
  * Transcribes the audio of the videos with whisper and syncs their subtitles
  * to the transcript. A subtitle only gets synced again when it or its video changes.
+ * Subtitles are only synced to an audio track in their language: translated subs
+ * share too few words with the audio to be timed precisely, so they're skipped.
  * With --transcribe-only, only the transcripts get cached and no srt file is
  * touched, e.g. to get ahead while the files can't be changed.
  *
@@ -69,26 +71,27 @@ const PLAN_AHEAD = 2;
  */
 const MAX_MERGED_SHARE = 0.3;
 const MIN_WINDOW_CUES = 10;
-// Same language: most cues share rare words with what is said around them.
+// Most cues share rare words with what is said around them.
 // Real pairs were at 65% or more and wrong episodes at 42% or less.
 const MIN_ANCHORED_ALL = 0.55;
 // Except in parts whisper can't hear well, e.g. songs or action scenes, which
 // are fine as long as they keep the offset of the cues next to them
 const MIN_ANCHORED = 0.5;
-// Translated subs: only the timing can be compared
-const MIN_SPEECH = 0.5;
-const MAX_SEGMENTS = 10;
-
-/** Languages in the names of srt files -> tags used by audio streams */
+/**
+ * Languages in the names of srt files -> tags used by audio streams. Only ones
+ * written with the latin alphabet since cues are matched on their a-z words.
+ */
 const LANGUAGES: Record<string, string[]> = {
     de: ['ger', 'deu'],
     en: ['eng'],
     es: ['spa'],
     fr: ['fre', 'fra'],
     it: ['ita'],
-    ja: ['jpn'],
     pt: ['por'],
 };
+
+// Tags of audio tracks whose language isn't known, whisper detects it
+const UNTAGGED = ['', 'und'];
 
 /**
  * Common short words of each language, to tell which one a subtitle is in.
@@ -182,12 +185,16 @@ interface TranscribeJob {
 
 /** A video whose transcriptions were queued, ready to be synced */
 interface PlannedVideo {
+    /** whether the video has no audio track at all */
+    noAudio: boolean;
     /** the audio tracks that weren't transcribed yet */
     fresh: Set<number>;
     subs: {
-        sameLanguage: boolean;
         srt: string;
+        /** the audio track in the language of the srt, if there is one */
         track?: AudioTrack;
+        /** whether the track has no language tag, so whisper has to tell */
+        untagged: boolean;
         /** the language the srt is actually in, when it isn't the one in its name */
         wrongLanguage?: string;
     }[];
@@ -199,12 +206,15 @@ interface PlannedVideo {
 
 /** Why a sync didn't happen: failed for errors, rejected when it couldn't be trusted */
 type SyncProblem =
-    { kind: 'FAILED' | 'MISLABELED' | 'REJECTED'; reason: string } | undefined;
+    | { kind: 'FAILED' | 'MISLABELED' | 'REJECTED' | 'SKIPPED'; reason: string }
+    | undefined;
 
 const PROBLEM_LABELS = {
     FAILED: 'Failed',
     MISLABELED: 'Mislabeled',
     REJECTED: 'Rejected',
+    // Nothing to fix so they aren't reported
+    SKIPPED: 'Skipped',
 };
 
 /** Thrown when the GPU can't be used, the rest of the run is skipped */
@@ -632,14 +642,10 @@ const percent = (share: number): string => `${Math.round(share * PERCENT)}%`;
 /**
  * Decides whether a sync can be trusted.
  *
- * @param report       the report of the helper
- * @param sameLanguage whether the subs are in the language of the audio
+ * @param report the report of the helper
  * @returns why the sync can't be trusted, or undefined if it can
  */
-const rejectReason = (
-    report: Report,
-    sameLanguage: boolean,
-): string | undefined => {
+const rejectReason = (report: Report): string | undefined => {
     if (report.error) {
         return report.error;
     }
@@ -650,51 +656,33 @@ const rejectReason = (
         return `${percent(mergedShare)} of the cues don't match the rest, wrong episode?`;
     }
 
-    const windows = report.windows.filter((w) => w.cues >= MIN_WINDOW_CUES);
+    const cues = report.windows.reduce((sum, w) => sum + w.cues, 0);
+    const anchored =
+        report.windows.reduce((sum, w) => sum + w.anchored * w.cues, 0) /
+        Math.max(cues, 1);
 
-    if (sameLanguage) {
-        const cues = report.windows.reduce((sum, w) => sum + w.cues, 0);
-        const anchored =
-            report.windows.reduce((sum, w) => sum + w.anchored * w.cues, 0) /
-            Math.max(cues, 1);
-
-        if (anchored < MIN_ANCHORED_ALL) {
-            return `only ${percent(anchored)} of the cues match the audio, wrong episode?`;
-        }
-
-        const bad = windows.find((w) => w.anchored < MIN_ANCHORED && !w.steady);
-
-        return bad
-            ? `only ${percent(bad.anchored)} of the cues match the audio after ${bad.from}`
-            : undefined;
+    if (anchored < MIN_ANCHORED_ALL) {
+        return `only ${percent(anchored)} of the cues match the audio, wrong episode?`;
     }
 
-    const segments = report.segments?.length ?? 0;
-
-    if (segments > MAX_SEGMENTS) {
-        return `too many cuts (${segments}) to trust a sync without matching words`;
-    }
-
-    const bad = windows.find((w) => w.speech < MIN_SPEECH && !w.steady);
+    const bad = report.windows.find(
+        (w) =>
+            w.cues >= MIN_WINDOW_CUES && w.anchored < MIN_ANCHORED && !w.steady,
+    );
 
     return bad
-        ? `the cues don't line up with speech after ${bad.from}`
+        ? `only ${percent(bad.anchored)} of the cues match the audio after ${bad.from}`
         : undefined;
 };
 
 /**
  * Syncs a subtitle file in place, unless the result can't be trusted.
  *
- * @param srt          the path of the subtitle file
- * @param transcript   the path of the transcript to sync to
- * @param sameLanguage whether the subs are in the language of the transcript
+ * @param srt        the path of the subtitle file
+ * @param transcript the path of the transcript to sync to
  * @returns why it didn't happen, or undefined if it worked
  */
-const syncSub = (
-    srt: string,
-    transcript: string,
-    sameLanguage: boolean,
-): SyncProblem => {
+const syncSub = (srt: string, transcript: string): SyncProblem => {
     const tmp = join(dirname(srt), TMP_NAME);
 
     try {
@@ -708,7 +696,7 @@ const syncSub = (
         }
 
         const report = JSON.parse(stdout) as Report;
-        const reason = rejectReason(report, sameLanguage);
+        const reason = rejectReason(report);
 
         console.error(
             `    ${reason ? 'Rejected' : 'Synced'}: ` +
@@ -804,25 +792,34 @@ const wrongLanguage = (srt: string, label?: string): string | undefined => {
 
 /**
  * Picks the audio track to sync a subtitle file to: the one in the language
- * of the subs, or else the first one which is usually the original. Translated
- * subs can then only be synced on the timing of the speech.
+ * of the subs, or else the first one without a language tag, whose language
+ * whisper detects.
  *
  * @param srt    the path of the subtitle file
  * @param video  the path of its video file
  * @param tracks the audio tracks of the video
- * @returns the track and whether it is in the language of the subs
+ * @returns the track, if there is one that can be in the language of the subs
  */
 const pickTrack = (
     srt: string,
     video: string,
     tracks: AudioTrack[],
-): { sameLanguage: boolean; track?: AudioTrack } => {
+): { track?: AudioTrack; untagged: boolean } => {
     const lang = subLanguage(srt, video);
-    const same = lang
-        ? tracks.find((t) => LANGUAGES[lang].includes(t.language ?? ''))
-        : undefined;
 
-    return { sameLanguage: Boolean(same), track: same ?? tracks.at(0) };
+    if (!lang) {
+        return { untagged: false };
+    }
+
+    const same = tracks.find((t) => LANGUAGES[lang].includes(t.language ?? ''));
+
+    if (same) {
+        return { track: same, untagged: false };
+    }
+
+    const untagged = tracks.find((t) => UNTAGGED.includes(t.language ?? ''));
+
+    return { track: untagged, untagged: Boolean(untagged) };
 };
 
 /**
@@ -854,6 +851,7 @@ const planVideo = (
     const entry = state.transcripts[video];
     const planned: PlannedVideo = {
         fresh: new Set(),
+        noAudio: tracks.length === 0,
         subs: subs.map((srt) => ({
             srt,
             ...pickTrack(srt, video, tracks),
@@ -884,6 +882,34 @@ const planVideo = (
 };
 
 /**
+ * Checks that an untagged audio track turned out to be in the language of the subs.
+ *
+ * @param srt        the path of the subtitle file
+ * @param video      the path of its video file
+ * @param transcript the path of the transcript of the track
+ * @param untagged   whether the track has no language tag
+ * @returns why the subs can't be synced to it, if they can't
+ */
+const untaggedProblem = (
+    srt: string,
+    video: string,
+    transcript: string,
+    untagged: boolean,
+): SyncProblem => {
+    if (!untagged) {
+        return undefined;
+    }
+
+    const { language } = JSON.parse(readFileSync(transcript, 'utf8')) as {
+        language: string;
+    };
+
+    return language === subLanguage(srt, video)
+        ? undefined
+        : { kind: 'SKIPPED', reason: `its untagged audio is in ${language}` };
+};
+
+/**
  * Syncs the subtitles of a video once its transcripts are done.
  *
  * @param state   the state, which remembers what happened to each subtitle
@@ -893,11 +919,11 @@ const syncVideo = async (
     state: State,
     planned: PlannedVideo,
 ): Promise<void> => {
-    const { fresh, subs, transcripts, video, videoFp } = planned;
+    const { fresh, noAudio, subs, transcripts, video, videoFp } = planned;
 
     console.error(`\n${video}`);
 
-    for (const { sameLanguage, srt, track, wrongLanguage: other } of subs) {
+    for (const { srt, track, untagged, wrongLanguage: other } of subs) {
         console.error(`  Syncing ${subLabel(srt, video)}`);
 
         let problem: SyncProblem;
@@ -908,8 +934,14 @@ const syncVideo = async (
                 reason: `its words are in ${other}, not ${subLanguage(srt, video)}`,
             };
         }
-        else if (!track) {
+        else if (noAudio) {
             problem = { kind: 'FAILED', reason: 'no audio track' };
+        }
+        else if (!track) {
+            problem = {
+                kind: 'SKIPPED',
+                reason: 'no audio track in its language',
+            };
         }
         else {
             if (fresh.delete(track.index)) {
@@ -919,18 +951,21 @@ const syncVideo = async (
             const transcript = await transcripts.get(track.index);
 
             problem = transcript
-                ? syncSub(srt, transcript, sameLanguage)
+                ? (untaggedProblem(srt, video, transcript, untagged) ??
+                  syncSub(srt, transcript))
                 : {
                       kind: 'FAILED',
                       reason: 'transcription failed, see the logs',
                   };
         }
 
+        if (problem && problem.kind !== 'SKIPPED') {
+            console.log(`${problem.kind}\t${srt}\t${problem.reason}`);
+        }
         if (problem) {
             console.error(
                 `    ${PROBLEM_LABELS[problem.kind]}: ${problem.reason}`,
             );
-            console.log(`${problem.kind}\t${srt}\t${problem.reason}`);
         }
 
         state.subs[srt] = {
