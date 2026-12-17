@@ -828,15 +828,23 @@ const pickTrack = (
  * @param state       the state, which keeps track of the cached transcripts
  * @param transcriber the helper doing the transcriptions
  * @param video       the path of the video file
- * @param subs        the paths of its subtitle files to sync
- * @returns the video, ready to be synced once its transcripts are done
+ * @param allSubs     the paths of its subtitle files to sync
+ * @returns the video, ready to be synced once its transcripts are done, or
+ *          undefined if it or all its subtitles were deleted since the scan
  */
 const planVideo = (
     state: State,
     transcriber: Transcriber,
     video: string,
-    subs: string[],
-): PlannedVideo => {
+    allSubs: string[],
+): PlannedVideo | undefined => {
+    // Going through the library takes days, files can be replaced in the meantime
+    const subs = allSubs.filter((srt) => existsSync(srt));
+
+    if (!existsSync(video) || subs.length === 0) {
+        return undefined;
+    }
+
     const tracks = audioTracks(video);
     const videoFp = videoFingerprint(video);
     const cached = state.transcripts[video];
@@ -1051,7 +1059,7 @@ const sync = async (state: State): Promise<void> => {
     }
 
     const transcriber = new Transcriber();
-    const planned: PlannedVideo[] = [];
+    const planned: (PlannedVideo | undefined)[] = [];
 
     try {
         for (let i = 0; i < todo.length; i++) {
@@ -1061,9 +1069,15 @@ const sync = async (state: State): Promise<void> => {
                 planned.push(planVideo(state, transcriber, video, subs));
             }
 
+            const video = planned[i];
+
+            if (!video) {
+                continue;
+            }
+
             await (transcribeOnly
-                ? transcribeVideo(planned[i])
-                : syncVideo(state, planned[i]));
+                ? transcribeVideo(video)
+                : syncVideo(state, video));
             writeState(state);
         }
     }
