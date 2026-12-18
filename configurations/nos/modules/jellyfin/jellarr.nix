@@ -122,7 +122,7 @@ in {
         enableMetrics = false;
 
         trickplayOptions = {
-          enableHwAcceleration = false;
+          enableHwAcceleration = true;
           enableHwEncoding = false;
         };
 
