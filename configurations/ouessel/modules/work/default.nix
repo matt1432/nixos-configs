@@ -109,13 +109,21 @@ in {
           local.enable = false;
           mattpocockSkills = [];
           context = ./config/CLAUDE.md;
-          settings.permissions.allow = [
-            "Bash(jira issue view:*)"
-            "Bash(jira issue list:*)"
-            "Bash(jira sprint list:*)"
-            "Bash(jira project list:*)"
-            "Bash(jira me)"
-          ];
+          settings = {
+            # orch defaults to the macOS path. Set here because the Start menu launches Claude Desktop
+            # without the login env
+            env.ORCH_APP_SESSIONS = "${config.xdg.configHome}/Claude/claude-code-sessions";
+            permissions = {
+              additionalDirectories = ["~/.landr-agentic"];
+              allow = [
+                "Bash(jira issue view:*)"
+                "Bash(jira issue list:*)"
+                "Bash(jira sprint list:*)"
+                "Bash(jira project list:*)"
+                "Bash(jira me)"
+              ];
+            };
+          };
         };
 
         programs.gh = {
@@ -129,6 +137,10 @@ in {
         };
 
         home.file.".local/bin/firefox".source = mkOutOfStoreSymlink "/mnt/c/Program Files/Firefox Developer Edition/firefox.exe";
+
+        # uv links python3.14 but not python3, which orch's shebang needs
+        home.file.".local/bin/python3".source = mkOutOfStoreSymlink "${config.home.homeDirectory}/.local/bin/python3.14";
+        home.file.".local/bin/orch".source = mkOutOfStoreSymlink "${config.home.homeDirectory}/.claude/skills/orchestrate/scripts/orch";
 
         # Support claude:// links from Windows
         home.activation.claudeUrlHandler = let
