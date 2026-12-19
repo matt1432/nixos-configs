@@ -32,7 +32,7 @@ self: {
   });
 
   ccstatuslineSettings = let
-    zeroWidthSpace = fromJSON ''"​"'';
+    brailleBlank = fromJSON ''"\u2800"'';
 
     separator = id: {
       inherit id;
@@ -131,7 +131,7 @@ self: {
         {
           id = "13";
           type = "custom-text";
-          customText = zeroWidthSpace;
+          customText = brailleBlank;
         }
       ]
 
