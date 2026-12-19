@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "getmeili/meilisearch";
-  imageDigest = "sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5";
-  hash = "sha256-1r7W5Z5oewiTXPKZKd5V1BNzWQQjK28eajAUpzc2Mqw=";
+  imageDigest = "sha256:b157ba34b1b66bd0a9bfe88a67b50bcd75048a33eea23d5b3a421b42de9fcc64";
+  hash = "sha256-wgx2i3Lqy3D2aN0NBQIsuBhrCzkvInknNFTi3vbW5mo=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

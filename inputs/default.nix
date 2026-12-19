@@ -192,17 +192,17 @@ let
       hyprland = mkInput {
         owner = "hyprwm";
         repo = "Hyprland";
+
+        # NOTE: breaks plugins
+        rev = "d709fb08229598b992fdaf579a249ea408ea47df";
       };
 
       hyprexpo-src = mkInput {
-        # owner = "sandwichfarm";
+        owner = "sandwichfarm";
         repo = "hyprexpo";
+        ref = "hyprland-git";
 
         flake = false;
-
-        # NOTE: upstream doesn't chase git latest
-        owner = "matt1432";
-        ref = "personal";
       };
 
       hyprgrass = mkHyprDep {

@@ -8,7 +8,7 @@ in
       ]))
     ./.;
 
-    npmDepsHash = "sha256-hUApBc54i5v+02+QWcFPzuXwNxWrqLZLhtvqiJX9OEQ=";
+    npmDepsHash = "sha256-OejA9FiGb4XjsFAzzaK91IsMpnRIGJcs18/uqklzQr4=";
 
     runtimeInputs = [];
 

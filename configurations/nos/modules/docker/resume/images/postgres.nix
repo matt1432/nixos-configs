@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "postgres";
-  imageDigest = "sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328";
-  hash = "sha256-Mk8fEBrzlX8XVki2acYGbO84VdWokTZxu0IsnOZnIkE=";
+  imageDigest = "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579";
+  hash = "sha256-ju9/U7cwi+IkS4eoTerPEMzgVXGZu50QLcm3AKjMm4c=";
   finalImageName = imageName;
   finalImageTag = "18";
 }

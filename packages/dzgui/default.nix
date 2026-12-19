@@ -14,13 +14,13 @@
   ...
 }: let
   pname = "dzgui";
-  version = "7.0.0b31";
+  version = "7.0.0b33";
 
   src = fetchFromGitHub {
     owner = "aclist";
     repo = "dzgui";
     rev = version;
-    hash = "sha256-EPGz9aPNL9O5TiPKyXZ3DKLlifZv7ThevMHtZqc/X7Q=";
+    hash = "sha256-uSCj+wlDw+HRo/P4gJWozUyz5ihgJIWRz3aWFM7snw0=";
     fetchSubmodules = true;
   };
 

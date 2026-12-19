@@ -31,7 +31,7 @@ in
       makeWrapper $out/node_modules/.bin/some-sass-language-server $out/bin/some-sass-language-server
     '';
 
-    npmDepsHash = "sha256-S7ZKEz1po4FWu8vehjhDaZiQq6nMVmVH8P9yulN72Zk=";
+    npmDepsHash = "sha256-8XlJ3qAzYZ9XapRUf78sl2NrSpV1n7/5OD9zoncZhMA=";
 
     passthru.updateScript = getExe (writeShellApplication {
       name = "update";

@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "ghcr.io/linuxserver/prowlarr";
-  imageDigest = "sha256:5411875d60114c4cedeb0a681b531da790b22e1901d7b15563a742dccea6e628";
-  hash = "sha256-jz0sI1nLQeDAROGAHpgWkype+kFYtQsfa7Ri/dfDRJo=";
+  imageDigest = "sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0";
+  hash = "sha256-36Cvf3x/8fixt3kuvhUpjgU8RgdzPudi/IFg9+TkeI4=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

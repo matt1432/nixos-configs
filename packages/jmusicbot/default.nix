@@ -36,7 +36,7 @@
   });
 
   pname = "jmusicbot";
-  version = "0.6.7";
+  version = "0.6.8";
 in
   maven.buildMavenPackage {
     inherit pname version;
@@ -45,10 +45,10 @@ in
       owner = "chrisb09";
       repo = "MusicBot";
       tag = version;
-      hash = "sha256-N3QvFP3SL7i8RMOAP9hsyFdGPArzM27T7vqCq06VWro=";
+      hash = "sha256-9IExdWgm/YBHk/dOLSYAwBA1AiFTpCWmUA1ZZCjn96c=";
     };
 
-    mvnHash = "sha256-wvcZs3yDjb4WROgLNzsSKIZlLiSPDWHaoMTGvothDxk=";
+    mvnHash = "sha256-pKZrwycrO6vX7PbjWOmeGBleUjELhvhhO2xkjC3fDJU=";
 
     nativeBuildInputs = [makeWrapper];
 

@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "rssbridge/rss-bridge";
-  imageDigest = "sha256:67cb38b1c46f90c85cfa5b4065662fa95a95a6398a00942b64b913135b0ebbdb";
-  hash = "sha256-94KQa4D19hDr85yUrfUegaD53Kq8F4C+/YjG6pNvLoQ=";
+  imageDigest = "sha256:be490ddf7b76b8068b892461252409d61d2e06e0f2351fbed080d0a900a79382";
+  hash = "sha256-XaUmqXkWKu7DYJHQym+ZmRQLBcE29E+R0eqFBj97Ds0=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

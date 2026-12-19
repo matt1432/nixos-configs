@@ -6,10 +6,10 @@
 }: {
   "bitwarden" = buildMozillaXpiAddon {
     pname = "bitwarden";
-    version = "2026.11.0";
+    version = "2026.11.2";
     addonId = "{446900e4-71c2-419f-a6a7-df9c091e268b}";
-    url = "https://addons.mozilla.org/firefox/downloads/file/5278513/bitwarden_password_manager-2026.11.0.xpi";
-    sha256 = "607d6433d9de151a4c51135ad9e70882460d0e0493a9b585f15a9848d5f10b97";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5423211/bitwarden_password_manager-2026.11.2.xpi";
+    sha256 = "c14295d6e4f72220ad9123eb4ea79e081292c8573b7cb35aaa08febdbb843448";
     meta = with lib; {
       homepage = "https://bitwarden.com";
       description = "Securely store, share, and autofill passwords and passkeys anywhere.";
@@ -35,10 +35,10 @@
   };
   "darkreader" = buildMozillaXpiAddon {
     pname = "darkreader";
-    version = "4.9.136";
+    version = "4.9.137";
     addonId = "addon@darkreader.org";
-    url = "https://addons.mozilla.org/firefox/downloads/file/5348824/darkreader-4.9.136.xpi";
-    sha256 = "56062910612e7dbc40420539a0b1b9e4b84b0997da5bc4e60e057dfaf0c1050c";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5370005/darkreader-4.9.137.xpi";
+    sha256 = "3706da506ffde8c9f1d4da6bf75b63652d2a2745a597675a598a2e01c397fe3d";
     meta = with lib; {
       homepage = "https://darkreader.org/";
       description = "Dark mode for every website. Take care of your eyes, use dark theme for night and daily browsing.";
@@ -210,10 +210,10 @@
   };
   "tampermonkey" = buildMozillaXpiAddon {
     pname = "tampermonkey";
-    version = "5.5.0";
+    version = "5.5.1";
     addonId = "firefox@tampermonkey.net";
-    url = "https://addons.mozilla.org/firefox/downloads/file/4797143/tampermonkey-5.5.0.xpi";
-    sha256 = "190031c78dbc5696114835601f2c8e6b855ad1e134df5df278f8fc158c065908";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5362658/tampermonkey-5.5.1.xpi";
+    sha256 = "c0be9dbd0c5f46efdd39581bd0773a6c2f875a65ae806167fc2ed0107c89583f";
     meta = with lib; {
       homepage = "https://tampermonkey.net";
       description = "Tampermonkey is the world's most popular userscript manager.";
@@ -230,7 +230,6 @@
         "contextMenus"
         "clipboardWrite"
         "cookies"
-        "contextualIdentities"
         "downloads"
         "<all_urls>"
       ];
@@ -308,10 +307,10 @@
   };
   "youtubelistview" = buildMozillaXpiAddon {
     pname = "youtubelistview";
-    version = "1.628";
+    version = "1.629";
     addonId = "@idk-what-this-means";
-    url = "https://addons.mozilla.org/firefox/downloads/file/4790249/youtubelistview-1.628.xpi";
-    sha256 = "b610f7d7829ce222f192e88fe2998b07647643ed5db2c2fefbf2ababcdc6aea3";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5411026/youtubelistview-1.629.xpi";
+    sha256 = "392648503bf21f6dd6fd29bb88b349d98fa8a90f6eda6bf425b4f068512c8f48";
     meta = with lib; {
       description = "Brings back the list view for the subscriptions page and more. Click the extension icon for customization options.";
       mozPermissions = ["storage" "https://www.youtube.com/*"];

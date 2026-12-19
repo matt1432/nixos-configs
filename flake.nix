@@ -119,8 +119,8 @@
     };
     hyprexpo-src = {
       flake = false;
-      owner = "matt1432";
-      ref = "personal";
+      owner = "sandwichfarm";
+      ref = "hyprland-git";
       repo = "hyprexpo";
       type = "github";
     };
@@ -142,6 +142,7 @@
       };
       owner = "hyprwm";
       repo = "Hyprland";
+      rev = "d709fb08229598b992fdaf579a249ea408ea47df";
       type = "github";
     };
     hyprpaper = {

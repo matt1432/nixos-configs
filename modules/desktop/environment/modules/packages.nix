@@ -91,10 +91,9 @@ in {
         nixcord = {
           enable = true;
 
-          discord = {
-            package = nixcord.packages.${pkgs.stdenv.hostPlatform.system}.discord;
-
-            vencord.enable = true;
+          discord.electron = {
+            enable = true;
+            clientMod = "vencord";
             openASAR.enable = false;
 
             settings = {

@@ -8,7 +8,7 @@
   ...
 }: let
   pname = "trash";
-  version = "21";
+  version = "22";
 in
   buildDubPackage {
     inherit pname version;
@@ -17,7 +17,7 @@ in
       owner = "rushsteve1";
       repo = "trash-d";
       rev = version;
-      hash = "sha256-/spFB2/LUbf/uWAZQ88Y5HIPLCPmN/KJpyUTvzICyHM=";
+      hash = "sha256-Qv8lA5Kedjnxqjrh7sboPe2H/bv9/OOiAKByshnxlyw=";
     };
 
     dubLock.dependencies = {};

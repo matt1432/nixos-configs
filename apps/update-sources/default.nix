@@ -12,7 +12,7 @@
 }:
 buildApp {
   src = ./.;
-  npmDepsHash = "sha256-/3AQu7sbNguhNUpdQbMYXSIbNegwAhCD3a3l3UhZmZ4=";
+  npmDepsHash = "sha256-4pZw/1ujzIj0hTnpLBOlyzMlg4crpd8KoKoD0dEi4Gc=";
 
   runtimeInputs = [
     curl
