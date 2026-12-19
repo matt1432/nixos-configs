@@ -1826,8 +1826,7 @@
         "vimplugin-nix-develop-src": "vimplugin-nix-develop-src",
         "vimplugin-otter-src": "vimplugin-otter-src",
         "vimplugin-roslyn-src": "vimplugin-roslyn-src",
-        "virtualkeyboard-adapter": "virtualkeyboard-adapter",
-        "wsl": "wsl"
+        "virtualkeyboard-adapter": "virtualkeyboard-adapter"
       }
     },
     "secrets": {
@@ -2115,29 +2114,6 @@
       "original": {
         "owner": "horriblename",
         "repo": "fcitx-virtualkeyboard-adapter",
-        "type": "github"
-      }
-    },
-    "wsl": {
-      "inputs": {
-        "flake-compat": [
-          "flake-compat"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797096694,
-        "narHash": "sha256-v1KzB3kZJOVwoT+qkSR74HQUAibiY2IwQQ2b5mkOLv0=",
-        "owner": "nix-community",
-        "repo": "NixOS-WSL",
-        "rev": "6a2ea98aec4075b2f2c255c75727f77fee7783ff",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-community",
-        "repo": "NixOS-WSL",
         "type": "github"
       }
     },
