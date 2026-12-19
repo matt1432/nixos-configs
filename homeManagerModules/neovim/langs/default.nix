@@ -138,10 +138,6 @@ in {
               })
           end
 
-          -- LSP-Status setup
-          local lsp_status = require("lsp-status")
-          lsp_status.register_progress()
-
           -- Remove LSP highlighting to use Treesitter
           vim.api.nvim_create_autocmd("LspAttach", {
               callback = function(args)
@@ -151,8 +147,6 @@ in {
                   if client ~= nil then
                       client.server_capabilities.semanticTokensProvider = nil
                   end
-
-                  lsp_status.on_attach(client)
 
                   -- ensure treesitter is started, in case starting the lsp messed with it
                   local filetype = vim.filetype.match({
@@ -183,7 +177,6 @@ in {
           (pkgs.vimPlugins)
           # lsp plugins
           nvim-lspconfig
-          lsp-status-nvim
           # completion plugins
           cmp-buffer
           cmp-nvim-lsp

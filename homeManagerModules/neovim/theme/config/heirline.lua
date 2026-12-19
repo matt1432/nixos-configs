@@ -253,56 +253,27 @@ local LSPActive = {
 
 local spinner_frames = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
--- From https://github.com/mhartington/dotfiles/blob/5961460e3a492f7815259a692fca5ca2a1df924a/config/nvim/lua/mh/statusline/lsp_status.lua#L4
-local function get_lsp_progress()
-    local messages = require("lsp-status/messaging").messages
-    local buf_messages = messages()
-    local msgs = {}
-
-    for _, msg in ipairs(buf_messages) do
-        local contents
-
-        if msg.progress then
-            contents = msg.title
-
-            if msg.spinner then
-                contents = spinner_frames[(msg.spinner % #spinner_frames) + 1] .. " " .. contents
-            end
-        elseif msg.status then
-            contents = msg.content
-
-            if msg.uri then
-                local space = math.min(60, math.floor(0.6 * vim.fn.winwidth(0)))
-                local filename = vim.uri_to_fname(msg.uri)
-
-                filename = vim.fn.fnamemodify(filename, ":~:.")
-
-                if #filename > space then
-                    filename = vim.fn.pathshorten(filename)
-                end
-
-                contents = "(" .. filename .. ") " .. contents
-            end
-        else
-            contents = msg.content
-        end
-
-        table.insert(msgs, contents)
-    end
-
-    return table.concat(msgs, " ")
-end
-
 local LSPMessages = {
-    provider = function()
-        local progress = get_lsp_progress()
+    static = { frame = 0 },
+
+    provider = function(self)
+        local progress = vim.lsp.status()
 
         if progress == "" then
             return ""
-        else
-            return "  " .. progress
         end
+
+        self.frame = self.frame + 1
+        return "  " .. spinner_frames[(self.frame % #spinner_frames) + 1] .. " " .. progress
     end,
+
+    update = {
+        "LspProgress",
+        callback = vim.schedule_wrap(function()
+            vim.cmd.redrawstatus()
+        end),
+    },
+
     hl = { fg = "purple" },
 }
 
