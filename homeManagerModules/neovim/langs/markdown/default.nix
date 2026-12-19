@@ -9,7 +9,7 @@ self: {
   inherit (self.inputs) vimplugin-easytables-src;
   inherit (self.lib.${pkgs.stdenv.hostPlatform.system}) buildPlugin;
 
-  inherit (lib) concatStringsSep getExe mkIf optionalString;
+  inherit (lib) concatStringsSep getExe mkBefore mkIf optionalString;
 
   cfg = config.programs.neovim;
   isServer = osConfig.roles.server.sshd.enable or false;
@@ -23,7 +23,8 @@ in {
   config = mkIf cfg.enable {
     programs = {
       neovim = {
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             LoadDevShell({
@@ -54,7 +55,7 @@ in {
             })
           '';
 
-        vscode.excludedPlugins = [
+        plugins = [
           {
             plugin = buildPlugin "easytables-nvim" vimplugin-easytables-src;
             type = "lua";

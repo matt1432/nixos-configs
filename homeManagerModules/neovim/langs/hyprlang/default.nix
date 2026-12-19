@@ -3,14 +3,15 @@
   lib,
   ...
 }: let
-  inherit (lib) mkIf;
+  inherit (lib) mkBefore mkIf;
 
   cfg = config.programs.neovim;
 in {
   config = mkIf cfg.enable {
     programs = {
       neovim = {
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.filetype.add({

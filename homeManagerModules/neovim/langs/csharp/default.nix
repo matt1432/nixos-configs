@@ -14,7 +14,7 @@ in {
   config = mkIf cfg.enable {
     programs = {
       neovim = {
-        vscode.excludedPlugins = [
+        plugins = [
           {
             plugin = buildPlugin "roslyn-nvim" vimplugin-roslyn-src;
             type = "lua";

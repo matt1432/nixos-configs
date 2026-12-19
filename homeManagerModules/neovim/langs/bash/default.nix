@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib) attrValues getExe mkIf;
+  inherit (lib) attrValues getExe mkBefore mkIf;
 
   cfg = config.programs.neovim;
 in {
@@ -30,7 +30,8 @@ in {
             ;
         };
 
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {

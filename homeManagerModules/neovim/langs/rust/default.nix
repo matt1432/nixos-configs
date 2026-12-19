@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib) attrValues mkIf;
+  inherit (lib) attrValues mkBefore mkIf;
 
   cfg = config.programs.neovim;
 in {
@@ -15,7 +15,8 @@ in {
           inherit (pkgs) rust-analyzer;
         };
 
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.lsp.enable("rust_analyzer")

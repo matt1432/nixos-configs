@@ -11,7 +11,7 @@ in {
   config = mkIf cfg.enable {
     programs = {
       neovim = {
-        vscode.excludedPlugins = [
+        plugins = [
           {
             plugin = pkgs.vimPlugins.clangd_extensions-nvim;
             type = "lua";

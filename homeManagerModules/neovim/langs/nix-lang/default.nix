@@ -6,7 +6,7 @@ self: {
   ...
 }: let
   inherit (builtins) attrValues;
-  inherit (lib) fileContents getExe hasPrefix mkIf;
+  inherit (lib) fileContents getExe hasPrefix mkBefore mkIf;
   inherit (osConfig.networking) hostName;
 
   cfg = config.programs.neovim;
@@ -69,7 +69,8 @@ in {
           inherit nixdPkg;
         };
 
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.lsp.enable("nixd")

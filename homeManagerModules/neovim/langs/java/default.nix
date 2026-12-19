@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib) getExe mkIf;
+  inherit (lib) getExe mkBefore mkIf;
 
   cfg = config.programs.neovim;
 
@@ -19,7 +19,8 @@ in {
       };
 
       neovim = {
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {
@@ -33,7 +34,7 @@ in {
             })
           '';
 
-        vscode.excludedPlugins = [
+        plugins = [
           {
             plugin = pkgs.vimPlugins.nvim-jdtls;
             type = "lua";

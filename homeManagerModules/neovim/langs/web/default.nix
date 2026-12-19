@@ -5,7 +5,7 @@ self: {
   ...
 }: let
   inherit (builtins) attrValues;
-  inherit (lib) mkIf;
+  inherit (lib) mkBefore mkIf;
 
   cfg = config.programs.neovim;
 in {
@@ -28,7 +28,8 @@ in {
       neovim = {
         withNodeJs = true;
 
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {
@@ -146,7 +147,7 @@ in {
             })
           '';
 
-        vscode.excludedPlugins = [
+        plugins = [
           {
             plugin = pkgs.vimPlugins.package-info-nvim;
             type = "lua";

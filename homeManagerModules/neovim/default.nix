@@ -1,58 +1,12 @@
 self: {
   config,
   lib,
-  options,
   pkgs,
   ...
 }: let
-  inherit (lib) concatMapStringsSep fileContents getName mkBefore mkEnableOption mkIf mkMerge mkOption mkOrder types;
+  inherit (lib) fileContents mkBefore mkIf mkMerge mkOption types;
 
   cfg = config.programs.neovim;
-
-  guardLua = code: ''
-    if not vim.g.vscode then
-    ${code}
-    end
-  '';
-
-  guardConfig = type: code:
-    if type == "lua"
-    then guardLua code
-    else if type == "viml"
-    then ''
-      if !exists('g:vscode')
-      ${code}
-      endif
-    ''
-    else throw "programs.neovim.vscode.excludedPlugins: unsupported config type '${type}'";
-
-  normalizePlugin = p:
-    if p ? plugin
-    then p
-    else {
-      plugin = p;
-      config = null;
-      optional = false;
-    };
-
-  excludedPlugins = map normalizePlugin cfg.vscode.excludedPlugins;
-
-  # Make the plugins optional so they don't load under vscode-neovim, then add them back to the
-  # runtimepath with `packadd!` otherwise. The bang defers sourcing their plugin/ files to the
-  # usual startup step, like start plugins, and `mkOrder 0` makes them `require`-able from all of initLua.
-  packaddExcludedPlugins =
-    guardLua (concatMapStringsSep "\n" (p: ''vim.cmd("packadd! ${getName p.plugin}")'')
-      (builtins.filter (p: !p.optional) excludedPlugins));
-
-  guardPlugin = p:
-    p
-    // {
-      optional = true;
-      config =
-        if p.config == null
-        then null
-        else guardConfig p.type p.config;
-    };
 in {
   imports = [
     (import ./git self)
@@ -83,72 +37,13 @@ in {
         default = true;
       };
     };
-
-    vscode = {
-      enable = mkEnableOption ''
-        compatibility with vscode-neovim. Plugins and settings declared in
-        `excludedPlugins` and `excludedInitLua` are skipped when `vim.g.vscode` is set
-      '';
-
-      excludedPlugins = mkOption {
-        inherit (options.programs.neovim.plugins) type;
-        default = [];
-        description = ''
-          Plugins that aren't loaded under vscode-neovim when `vscode.enable` is set.
-          They are added to `plugins` either way.
-        '';
-      };
-
-      excludedInitLua = mkOption {
-        type = types.lines;
-        default = "";
-        description = ''
-          Lua code that doesn't run under vscode-neovim when `vscode.enable` is set.
-          It is added to the start of `initLua` either way.
-        '';
-      };
-    };
   };
 
   config = mkIf cfg.enable {
     programs.neovim = mkMerge [
       {
-        plugins =
-          if cfg.vscode.enable
-          then map guardPlugin excludedPlugins
-          else excludedPlugins;
-
-        initLua = mkMerge [
-          (mkIf cfg.vscode.enable (mkOrder 0 packaddExcludedPlugins))
-
-          (mkIf cfg.vscode.enable ''
-            if vim.g.vscode then
-                vim.g.clipboard = {
-                    name = 'WslClipboard',
-                    copy = {
-                        ['+'] = 'clip.exe',
-                        ['*'] = 'clip.exe',
-                    },
-                    paste = {
-                        ['+'] = 'powershell.exe -NoLogo -NoProfile -c [Console]::Out.Write($(Get-Clipboard -Raw).tostring().replace("`r", ""))',
-                        ['*'] = 'powershell.exe -NoLogo -NoProfile -c [Console]::Out.Write($(Get-Clipboard -Raw).tostring().replace("`r", ""))',
-                    },
-                    cache_enabled = 0,
-                };
-            end
-          '')
-
-          (mkBefore (
-            if cfg.vscode.enable
-            then guardLua cfg.vscode.excludedInitLua
-            else cfg.vscode.excludedInitLua
-          ))
-        ];
-      }
-
-      {
-        # Not rendered or overridden by vscode-neovim
-        vscode.excludedInitLua =
+        initLua =
+          mkBefore
           # lua
           ''
             vim.opt.fillchars = {}
@@ -162,7 +57,6 @@ in {
             vim.opt.number = true
             vim.opt.relativenumber = true
 
-            -- Buffers are loaded from VSCode, so the undo files wouldn't match
             vim.opt.undofile = true
             vim.opt.undodir = vim.fn.expand("~/.local/state/nvim/undo/")
 
@@ -174,7 +68,7 @@ in {
             vim.opt.cmdheight = 2
           '';
 
-        vscode.excludedPlugins = [
+        plugins = [
           pkgs.vimPlugins.fzf-wrapper
           pkgs.vimPlugins.fzf-vim
 
@@ -227,7 +121,6 @@ in {
             '';
           }
 
-          # vscode-neovim maps zR, zM, etc. to VSCode's folding
           {
             plugin = pkgs.vimPlugins.nvim-ufo;
             type = "lua";

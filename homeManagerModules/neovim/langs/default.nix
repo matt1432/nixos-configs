@@ -8,7 +8,7 @@ self: {
   inherit (self.lib.${pkgs.stdenv.hostPlatform.system}) mkVersion;
 
   inherit (builtins) attrValues;
-  inherit (lib) fileContents mkBefore mkIf;
+  inherit (lib) fileContents mkIf mkOrder;
 
   cfg = config.programs.neovim;
   flakeEnv = config.programs.bash.sessionVariables.FLAKE;
@@ -35,8 +35,8 @@ in {
 
   config = mkIf cfg.enable {
     programs.neovim = {
-      vscode.excludedInitLua =
-        mkBefore
+      initLua =
+        mkOrder 499
         # lua
         ''
           local nix_develop = require("nix-develop")
@@ -178,7 +178,7 @@ in {
           })
         '';
 
-      vscode.excludedPlugins = attrValues {
+      plugins = attrValues {
         inherit
           (pkgs.vimPlugins)
           # lsp plugins
