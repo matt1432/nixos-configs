@@ -25,7 +25,6 @@
 
   # Python apps using requests read certifi's bundled store instead
   certifiImages = {
-    "bazarr" = ["bazarr"];
     "immich" = ["immich_machine_learning"];
     "nextcloud" = ["onlyoffice-document-server"];
     "prowlarr" = ["flaresolverr"];
