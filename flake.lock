@@ -1689,11 +1689,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797347878,
-        "narHash": "sha256-OvlFwyXoekOo1ausVKAkJfsUUmK5BSqx/ozXUgmMjxI=",
+        "lastModified": 1797704027,
+        "narHash": "sha256-L3UCOmkHq90PgyL9x+fnzLAUkbXV2BdpXzLtt/9+TdM=",
         "owner": "matt1432",
         "repo": "nixos-pcsd",
-        "rev": "c672f298ead499997184f35adcb8aadcca658f61",
+        "rev": "3aaac13b7586b7c66bbf125b5d43577cb9e3a9ef",
         "type": "github"
       },
       "original": {
