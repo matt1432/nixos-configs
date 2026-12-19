@@ -8,7 +8,7 @@ import updateDocker from './docker';
 import updateFlakeInputs from './flake';
 import { parseArgs } from './lib';
 import updateNixServeNg from './nix-serve-ng';
-import runNixUpdate from './nix-update';
+import runNixUpdate, { nixUpdateFailures } from './nix-update';
 import updateNodeModules from './node-modules';
 import updateVuetorrent from './vuetorrent';
 
@@ -221,6 +221,12 @@ const main = async () => {
     }
     else {
         spawnSync(`alejandra -q ${FLAKE}`, [], { shell: true });
+    }
+
+    if (nixUpdateFailures.length > 0) {
+        console.error(styleText(['red'], '\n\nFailed nix-update executions:'));
+        console.error(nixUpdateFailures.join('\n'));
+        process.exitCode = 1;
     }
 };
 

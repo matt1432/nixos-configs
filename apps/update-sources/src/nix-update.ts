@@ -55,6 +55,57 @@ const getUpdateScript = (attr: string): 'custom' | 'generic' | null => {
         : 'custom';
 };
 
+const HASH_MISMATCH = 'hash mismatch in fixed-output derivation';
+
+export const nixUpdateFailures: string[] = [];
+
+const runNixUpdateCmd = (args: string[]): boolean =>
+    spawnSync('nix-update', args, {
+        cwd: FLAKE,
+        stdio: 'inherit',
+    }).status === 0;
+
+const buildAttr = (attr: string): { ok: boolean; hashMismatch: boolean } => {
+    const build = spawnSync('nix', ['build', '--no-link', `${FLAKE}#${attr}`], {
+        cwd: FLAKE,
+        encoding: 'utf8',
+        maxBuffer: Infinity,
+        stdio: ['inherit', 'inherit', 'pipe'],
+    });
+
+    if (build.status === 0) {
+        return { ok: true, hashMismatch: false };
+    }
+
+    process.stderr.write(build.stderr);
+
+    return { ok: false, hashMismatch: build.stderr.includes(HASH_MISMATCH) };
+};
+
+/*
+    nix-update only refreshes dependency hashes on a version bump, but they can
+    also drift at the same version (nixpkgs changes, SNAPSHOT dependencies).
+*/
+const ensureBuilds = (attr: string): boolean => {
+    const firstBuild = buildAttr(attr);
+
+    if (firstBuild.ok) {
+        return true;
+    }
+    if (!firstBuild.hashMismatch) {
+        return false;
+    }
+
+    console.log(
+        styleText(['magenta'], `\nRefreshing dependency hashes of ${attr}:\n`),
+    );
+
+    return (
+        runNixUpdateCmd(['--flake', attr, '--version', 'skip', '--no-src']) &&
+        buildAttr(attr).ok
+    );
+};
+
 const hasSrcUrl = (attr: string): boolean =>
     spawnSync('nix', ['eval', '--raw', `${FLAKE}#${attr}.src.url`]).status ===
     0;
@@ -87,10 +138,12 @@ export default (
         updateArgs.push('--version', 'skip');
     }
 
-    spawnSync('nix-update', updateArgs, {
-        cwd: FLAKE,
-        stdio: ['inherit', 'ignore', 'inherit'],
-    });
+    if (!runNixUpdateCmd(updateArgs)) {
+        nixUpdateFailures.push(`${cleanAttr}: nix-update failed`);
+    }
+    else if (!ensureBuilds(realAttr)) {
+        nixUpdateFailures.push(`${cleanAttr}: build failed`);
+    }
 
     const NEW_VERSION = getAttrVersion(realAttr);
 
