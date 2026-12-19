@@ -149,24 +149,8 @@ in {
                   end
 
                   -- ensure treesitter is started, in case starting the lsp messed with it
-                  local filetype = vim.filetype.match({
-                      buf = bufnr,
-                  })
-
-                  if filetype == nil then
-                      return
-                  end
-
-                  for _, language in ipairs(require("nvim-treesitter").get_available()) do
-                      if (filetype):find("^" .. language) then
-                          vim.treesitter.start(bufnr)
-                          vim.bo[bufnr].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-
-                          if not string.match(args.file, ".*%.otter%..*") then
-                              require("otter").activate(nil, nil, nil, nil, nil, nil, nil, bufnr)
-                          end
-                          return
-                      end
+                  if start_treesitter(bufnr) and not string.match(args.file, ".*%.otter%..*") then
+                      require("otter").activate(nil, nil, nil, nil, nil, nil, nil, bufnr)
                   end
               end,
           })
