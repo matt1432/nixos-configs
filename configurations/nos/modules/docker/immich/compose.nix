@@ -10,7 +10,6 @@
 
   rwPath = configPath + "/immich";
 
-  envFile = "${./env}";
   UPLOAD_LOCATION = "${rwPath}/data";
   synologyPath = "/var/lib/synology-immich";
 in {
@@ -52,7 +51,6 @@ in {
         restart = "always";
 
         env_file = [
-          envFile
           secrets.immich.path
         ];
 
@@ -60,6 +58,7 @@ in {
           # "${synologyPath}:/usr/src/app/upload:rw"
           "${UPLOAD_LOCATION}:/usr/src/app/upload:rw"
           "${synologyPath}:${synologyPath}:rw"
+          "${rwPath}/server-cache:/cache"
         ];
         ports = [
           "2283:2283"
@@ -68,7 +67,10 @@ in {
 
         depends_on = ["immich_redis" "immich_postgres"];
 
-        environment.NODE_ENV = "production";
+        environment = {
+          NODE_ENV = "production";
+          IMMICH_CONFIG_MACHINE_LEARNING_URLS = "http://immich_machine_learning:3003";
+        };
       };
 
       "immich_machine_learning" = {
@@ -77,7 +79,6 @@ in {
         restart = "always";
 
         env_file = [
-          envFile
           secrets.immich.path
         ];
         networks = ["proxy_net"];
@@ -93,7 +94,6 @@ in {
         restart = "always";
 
         env_file = [
-          envFile
           secrets.immich.path
         ];
         networks = ["proxy_net"];
@@ -106,7 +106,6 @@ in {
         restart = "always";
 
         env_file = [
-          envFile
           secrets.immich.path
         ];
         networks = ["proxy_net"];
@@ -115,13 +114,9 @@ in {
           "${rwPath}/db:/var/lib/postgresql/data"
         ];
 
-        environment = {
-          POSTGRES_PASSWORD = "\${DB_PASSWORD}";
-          POSTGRES_USER = "\${DB_USERNAME}";
-          POSTGRES_DB = "\${DB_DATABASE_NAME}";
-          POSTGRES_INITDB_ARGS = "--data-checksums";
-          shm_size = "128mb";
-        };
+        shm_size = "128mb";
+
+        environment.POSTGRES_INITDB_ARGS = "--data-checksums";
       };
     };
   };
