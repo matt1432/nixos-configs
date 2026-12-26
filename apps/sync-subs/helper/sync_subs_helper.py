@@ -8,7 +8,8 @@ Usage:
 {"video": str, "index": int, "lang": str|"auto", "out": str}. It writes
 {"language": str, "words": [{"w", "s", "e"}]} to each job's `out` and prints
 one line per job on stdout, in order: {"out": str} or {"out": str, "error": str}.
-The audio of the next job is decoded while the current one is transcribed.
+The audio of the next job is decoded while the current one is transcribed, and
+the words of the previous one are aligned.
 
 `sync` writes the synced srt to OUT_SRT and prints a report as JSON on stdout.
 The caller decides whether the report is good enough to keep the result.
@@ -148,6 +149,99 @@ def decode_jobs(jobs):
     jobs.put(None)
 
 
+def speed_up_alignment():
+    """Replaces the slow parts of whisperx's alignment, which keep the GPU waiting.
+
+    Its trellis loops over every audio frame with torch operations on tiny
+    tensors, these do the same in numpy with the same float32 math. It also
+    reloads the sentence splitter for every segment, which only needs loading once.
+    """
+    import functools
+
+    import numpy as np
+    import torch
+    from whisperx import alignment
+
+    def get_trellis(emission, tokens, blank_id=0):
+        e = emission.numpy()
+        num_frame, num_tokens = e.shape[0], len(tokens)
+        trellis = np.empty((num_frame + 1, num_tokens + 1), np.float32)
+        trellis[0, 0] = 0
+        # torch accumulates float32 sums in float64
+        trellis[1:, 0] = np.cumsum(e[:, blank_id], dtype=np.float64)
+        trellis[0, -num_tokens:] = -np.inf
+        trellis[-num_tokens:, 0] = np.inf
+        stay = e[:, blank_id]
+        change = e[:, tokens]
+        for t in range(num_frame):
+            np.maximum(trellis[t, 1:] + stay[t], trellis[t, :-1] + change[t], out=trellis[t + 1, 1:])
+        return torch.from_numpy(trellis)
+
+    def backtrack(trellis, emission, tokens, blank_id=0):
+        tr = trellis.numpy()
+        e = emission.numpy()
+        j = tr.shape[1] - 1
+        path = []
+        for t in range(int(np.argmax(tr[:, j])), 0, -1):
+            stayed = tr[t - 1, j] + e[t - 1, blank_id]
+            changed = tr[t - 1, j - 1] + e[t - 1, tokens[j - 1]]
+            prob = float(np.exp(e[t - 1, tokens[j - 1] if changed > stayed else blank_id]))
+            path.append(alignment.Point(j - 1, t - 1, prob))
+            if changed > stayed:
+                j -= 1
+                if j == 0:
+                    break
+        else:
+            return None
+        return path[::-1]
+
+    alignment.get_trellis = get_trellis
+    alignment.backtrack = backtrack
+    alignment.nltk_load = functools.cache(alignment.nltk_load)
+
+
+class Aligner:
+    """Aligns the words of one transcript while the GPU transcribes the next."""
+
+    def __init__(self, results):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.results = results
+        self.models = {}
+        self.pool = ThreadPoolExecutor(1)
+        self.pending = None
+
+    def submit(self, job, audio, result):
+        self.wait()
+        self.pending = self.pool.submit(self.align, job, audio, result)
+
+    def wait(self):
+        """Waits for the current job, so the results stay in the order of the jobs."""
+        if self.pending:
+            pending, self.pending = self.pending, None
+            pending.result()
+
+    def align(self, job, audio, result):
+        import whisperx
+
+        code = result["language"]
+        if code not in self.models:
+            self.models[code] = whisperx.load_align_model(language_code=code, device="cuda")
+        align_model, meta = self.models[code]
+        aligned = whisperx.align(result["segments"], align_model, meta, audio, "cuda")
+
+        words = [
+            {"w": w["word"], "s": round(w["start"], 3), "e": round(w["end"], 3)}
+            for s in aligned["segments"]
+            for w in s.get("words", [])
+            if "start" in w
+        ]
+        with open(job["out"], "w") as f:
+            json.dump({"language": code, "words": words}, f)
+        print(f"{len(words)} words in {code}", file=sys.stderr)
+        print(json.dumps({"out": job["out"]}), file=self.results, flush=True)
+
+
 def transcribe():
     import torch
     import whisperx
@@ -156,44 +250,38 @@ def transcribe():
         print("CUDA is unavailable", file=sys.stderr)
         return EXIT_TEMPFAIL
 
-    # whisperx prints some of its logs on stdout, which is only for the results
+    # whisperx prints some of its logs on stdout, which is only for the results.
+    # Its logger keeps the stdout of when its first module gets imported.
     results, sys.stdout = sys.stdout, sys.stderr
+    speed_up_alignment()
 
     jobs = queue.Queue(DECODE_AHEAD)
     threading.Thread(target=decode_jobs, args=(jobs,), daemon=True).start()
+    aligner = Aligner(results)
 
     try:
         model = whisperx.load_model(WHISPER_MODEL, "cuda", compute_type="float16")
-        aligners = {}
 
         while (item := jobs.get()) is not None:
             job, audio, error = item
             if error:
+                aligner.wait()
                 print(json.dumps({"out": job["out"], "error": error}), file=results, flush=True)
                 continue
 
             language = None if job["lang"] == "auto" else job["lang"]
             result = model.transcribe(audio, batch_size=BATCH_SIZE, language=language)
+            aligner.submit(job, audio, result)
 
-            code = result["language"]
-            if code not in aligners:
-                aligners[code] = whisperx.load_align_model(language_code=code, device="cuda")
-            align_model, meta = aligners[code]
-            aligned = whisperx.align(result["segments"], align_model, meta, audio, "cuda")
-
-            words = [
-                {"w": w["word"], "s": round(w["start"], 3), "e": round(w["end"], 3)}
-                for s in aligned["segments"]
-                for w in s.get("words", [])
-                if "start" in w
-            ]
-            with open(job["out"], "w") as f:
-                json.dump({"language": code, "words": words}, f)
-            print(f"{len(words)} words in {code}", file=sys.stderr)
-            print(json.dumps({"out": job["out"]}), file=results, flush=True)
-    except torch.cuda.OutOfMemoryError:
+        aligner.wait()
+    # whisper's CTranslate2 raises a RuntimeError instead of torch's
+    except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
+        if isinstance(e, RuntimeError) and "out of memory" not in str(e):
+            raise
         print("Not enough GPU memory", file=sys.stderr)
         return EXIT_TEMPFAIL
+    finally:
+        aligner.pool.shutdown(cancel_futures=True)
 
     return 0
 
