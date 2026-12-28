@@ -13,5 +13,5 @@
     };
   };
 
-  hash = "sha256-4OTv3MYSBlrcO4qv1IrlkSdBiD+PQ0CQVaN0lCEKiHY=";
+  hash = "sha256-EoKnTxLSCY1b8gKaXHE8qgVwRCng1qLjC5nBPC3bDss=";
 }

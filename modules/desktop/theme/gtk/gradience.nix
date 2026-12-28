@@ -14,6 +14,7 @@
 
       format = "other";
       dontWrapGApps = true;
+      dontCheckPythonMetadata = true;
 
       patches = [./gradience.patch];
 

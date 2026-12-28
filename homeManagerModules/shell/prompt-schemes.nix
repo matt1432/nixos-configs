@@ -1,4 +1,6 @@
-{color ? null}: let
+{
+  color ? null,
+}: let
   inherit (builtins) attrNames removeAttrs;
 
   schemes = {

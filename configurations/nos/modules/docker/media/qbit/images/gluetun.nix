@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "qmcgaw/gluetun";
-  imageDigest = "sha256:31f4c646cc951549cb4ec7cdf30fbf4089587b580634f623f34fe5233a9645a3";
-  hash = "sha256-//jfHKgHdXZKTTVZ94M1L3bMK+ekFrwj0bcyXIdJLo8=";
+  imageDigest = "sha256:1f3af7a5787debc28a72b739caf1e8602f71241b95da3878372aaf050ce39b95";
+  hash = "sha256-fivSYB/KNhUQwF2FsTlA5+KeNdNJVpYWiAlmFXDflOk=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

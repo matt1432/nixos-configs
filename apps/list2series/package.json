@@ -8,7 +8,7 @@
     },
     "dependencies": {
         "@types/node": "26.6.12",
-        "axios": "1.22.0",
+        "axios": "1.23.0",
         "esbuild": "0.28.2",
         "eslint": "10.17.0",
         "jiti": "2.7.0",

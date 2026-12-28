@@ -20,6 +20,7 @@ in
     src = subscleaner-src;
 
     build-system = with python3Packages; [hatchling];
+    nativeBuildInputs = with python3Packages; [pyprojectVersionPatchHook];
 
     dependencies = with python3Packages; [
       pysrt

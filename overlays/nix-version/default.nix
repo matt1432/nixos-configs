@@ -1,4 +1,6 @@
-self: {nix ? null}: final: prev: let
+self: {
+  nix ? null,
+}: final: prev: let
   inherit (builtins) mapAttrs;
 
   inherit (self.inputs) nix-eval-jobs nix-output-monitor nix-fast-build;

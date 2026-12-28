@@ -2,13 +2,14 @@
   inherit (builtins) baseNameOf elem filterSource;
 in
   buildApp {
-    src = filterSource (filepath: type:
-      !(elem (baseNameOf filepath) [
-        "lists.json"
-      ]))
-    ./.;
+    src =
+      filterSource (filepath: type:
+        !(elem (baseNameOf filepath) [
+          "lists.json"
+        ]))
+      ./.;
 
-    npmDepsHash = "sha256-OejA9FiGb4XjsFAzzaK91IsMpnRIGJcs18/uqklzQr4=";
+    npmDepsHash = "sha256-v/Tks5fRHNi0qruvehY3EaTDpAEjf/LzSSu8xKl5e+w=";
 
     runtimeInputs = [];
 

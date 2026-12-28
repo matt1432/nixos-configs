@@ -226,50 +226,51 @@ in {
           })
           (filter (x: x.host == hostName) cfg.existingRepos)));
 
-      jobs = mapAttrs (n: v: let
-        existingRepo = findSingle (x: x.name == v.repo) null null cfg.existingRepos;
-        otherAttrs = removeAttrs v [
-          "environment"
-          "paths"
-          "preHook"
-          "postHook"
-          "repo"
-        ];
-        pathPrefix = "/root/snaps";
-        snapPath = "${pathPrefix}/${n}";
-      in
-        {
-          environment =
-            v.environment
-            // (mkIf (hasAttr "borg-ssh" secrets) {
-              BORG_RSH = "ssh -o 'StrictHostKeyChecking=no' -i ${secrets.borg-ssh.path}";
-            });
+      jobs =
+        mapAttrs (n: v: let
+          existingRepo = findSingle (x: x.name == v.repo) null null cfg.existingRepos;
+          otherAttrs = removeAttrs v [
+            "environment"
+            "paths"
+            "preHook"
+            "postHook"
+            "repo"
+          ];
+          pathPrefix = "/root/snaps";
+          snapPath = "${pathPrefix}/${n}";
+        in
+          {
+            environment =
+              v.environment
+              // (mkIf (hasAttr "borg-ssh" secrets) {
+                BORG_RSH = "ssh -o 'StrictHostKeyChecking=no' -i ${secrets.borg-ssh.path}";
+              });
 
-          paths = map (x: snapPath + x) v.paths;
+            paths = map (x: snapPath + x) v.paths;
 
-          preHook =
-            v.preHook
-            + ''
-              if [[ ! -d ${pathPrefix} ]]; then
-                  mkdir -p ${pathPrefix}
-              fi
+            preHook =
+              v.preHook
+              + ''
+                if [[ ! -d ${pathPrefix} ]]; then
+                    mkdir -p ${pathPrefix}
+                fi
 
-              ${pkgs.btrfs-progs}/bin/btrfs subvolume snapshot -r / ${snapPath}
-            '';
+                ${pkgs.btrfs-progs}/bin/btrfs subvolume snapshot -r / ${snapPath}
+              '';
 
-          postHook =
-            v.postHook
-            + ''
-              ${pkgs.btrfs-progs}/bin/btrfs subvolume delete ${snapPath}
-            '';
+            postHook =
+              v.postHook
+              + ''
+                ${pkgs.btrfs-progs}/bin/btrfs subvolume delete ${snapPath}
+              '';
 
-          repo =
-            if (hostName != existingRepo.host)
-            then "ssh://borg@${existingRepo.host}${backupDir.${existingRepo.host}}/${v.repo}"
-            else "${backupDir.${existingRepo.host}}/${v.repo}";
-        }
-        // otherAttrs)
-      cfg.configs;
+            repo =
+              if (hostName != existingRepo.host)
+              then "ssh://borg@${existingRepo.host}${backupDir.${existingRepo.host}}/${v.repo}"
+              else "${backupDir.${existingRepo.host}}/${v.repo}";
+          }
+          // otherAttrs)
+        cfg.configs;
     };
   };
 

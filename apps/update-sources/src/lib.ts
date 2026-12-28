@@ -87,5 +87,20 @@ export const replaceInFile = (
     writeFileSync(file, replaced);
 };
 
-export const npmRun = (args: string[], workspaceDir: string): string =>
-    spawnSync('npm', args, { cwd: workspaceDir }).stdout.toString();
+export const npmRun = (
+    args: string[],
+    workspaceDir: string,
+    okStatuses: number[] = [0],
+): string => {
+    const { status, stdout, stderr } = spawnSync('npm', args, {
+        cwd: workspaceDir,
+    });
+
+    if (status === null || !okStatuses.includes(status)) {
+        throw new Error(
+            `npm ${args.join(' ')} failed in ${workspaceDir} (status ${status}):\n${stderr.toString()}`,
+        );
+    }
+
+    return stdout.toString();
+};

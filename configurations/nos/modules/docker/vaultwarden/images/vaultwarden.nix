@@ -1,8 +1,8 @@
 pkgs:
 pkgs.dockerTools.pullImage rec {
   imageName = "quay.io/vaultwarden/server";
-  imageDigest = "sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f";
-  hash = "sha256-fzhIWgCIp+hvPY6OJ6AfdAJpyq2WrIFdrYaq54sAAGg=";
+  imageDigest = "sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950";
+  hash = "sha256-xE6hhmcB4bpXENK/0PnFL6eGUx5bHRqG4hQjqXwn5/4=";
   finalImageName = imageName;
   finalImageTag = "latest";
 }

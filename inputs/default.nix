@@ -205,6 +205,9 @@ let
         url = "https://github.com/horriblename/hyprgrass";
         shallow = true;
         submodules = true;
+
+        # NOTE: needs newer hyprland
+        rev = "19da8e7129efc3bc6b9bdc978bf10134531080ce";
       };
 
       touchpos = mkHyprDep {

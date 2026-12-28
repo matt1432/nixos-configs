@@ -129,6 +129,7 @@
         hyprland.follows = "hyprland";
         nixpkgs.follows = "nixpkgs";
       };
+      rev = "19da8e7129efc3bc6b9bdc978bf10134531080ce";
       shallow = true;
       submodules = true;
       type = "git";

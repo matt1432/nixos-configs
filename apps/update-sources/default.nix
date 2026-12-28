@@ -6,13 +6,13 @@
   jq,
   just,
   nix-update,
-  nodejs_latest,
+  nodejs_26,
   prefetch-npm-deps,
   ...
 }:
 buildApp {
   src = ./.;
-  npmDepsHash = "sha256-4pZw/1ujzIj0hTnpLBOlyzMlg4crpd8KoKoD0dEi4Gc=";
+  npmDepsHash = "sha256-d7n7ZBmFd+CLNEJdVf6RqtaxLPtu5E7BEn/3q8XFZA8=";
 
   runtimeInputs = [
     curl
@@ -21,7 +21,9 @@ buildApp {
     jq
     just
     nix-update
-    nodejs_latest
+    # npm 12 refuses remote tarball deps (EALLOWREMOTE), which breaks
+    # updating the ags package-lock.json
+    nodejs_26
     prefetch-npm-deps
 
     # We want to use the one from my config with authfile

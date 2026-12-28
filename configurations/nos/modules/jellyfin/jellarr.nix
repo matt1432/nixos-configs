@@ -192,13 +192,13 @@ in {
           name = "JavaScript Injector";
           configuration = let
             mkInjectRemoteScript = url:
-            # javascript
-            ''
-              const script = document.createElement('script');
-              script.src = `${url}`;
-              script.async = true;
-              document.head.appendChild(script);
-            '';
+              # javascript
+              ''
+                const script = document.createElement('script');
+                script.src = `${url}`;
+                script.async = true;
+                document.head.appendChild(script);
+              '';
           in {
             CustomJavaScripts = [
               {

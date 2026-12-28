@@ -5,7 +5,7 @@
 }:
 buildApp {
   src = ./.;
-  npmDepsHash = "sha256-bMtiIS+9ziVwgmll+glWjx9NJsMm6Bt2MsedV7hKXFE=";
+  npmDepsHash = "sha256-8WQ4rHPHUY6d1g5/Nu0FgTT2xDR0KH1eitu5uDaIISU=";
 
   runtimeInputs = [
     nodejs_latest

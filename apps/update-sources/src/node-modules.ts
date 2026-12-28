@@ -18,7 +18,9 @@ const updatePackageJson = async (workspaceDir: string, updates: object) => {
         `${workspaceDir}/package.json`,
     );
 
-    const outdated = JSON.parse(npmRun(['outdated', '--json'], workspaceDir));
+    const outdated = JSON.parse(
+        npmRun(['outdated', '--json'], workspaceDir, [0, 1]),
+    );
 
     const updateDeps = (deps: string) => {
         Object.keys(currentPackageJson[deps]).forEach(async (dep) => {

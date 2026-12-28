@@ -6,7 +6,7 @@
   buildNpmPackage,
   meta,
   makeWrapper,
-  nodejs_latest,
+  nodejs_26,
   jq,
   python3Packages,
   ...
@@ -52,7 +52,7 @@ in
       runHook postCheck
     '';
 
-    nodejs = nodejs_latest;
+    nodejs = nodejs_26;
 
     meta = {mainProgram = pname;} // meta;
   }
