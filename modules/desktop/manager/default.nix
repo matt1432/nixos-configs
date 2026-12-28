@@ -56,7 +56,7 @@ in {
                 # Start gnome-keyring-daemon
                 # PAM will automatically unlock the login keyring if configured correctly
                 # shellcheck disable=SC2046
-                eval $(/run/wrappers/bin/gnome-keyring-daemon --start --components=secrets)
+                eval $(${pkgs.gnome-keyring}/bin/gnome-keyring-daemon --start --components=secrets)
                 export GNOME_KEYRING_CONTROL
 
                 # Clear the terminal to prevent visual artifacts

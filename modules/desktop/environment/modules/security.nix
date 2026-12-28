@@ -65,7 +65,7 @@ self: {
 
       # Read the password from the sops-nix secret and unlock
       if [ -f "${keyringPassFile}" ]; then
-          /run/wrappers/bin/gnome-keyring-daemon \
+          ${pkgs.gnome-keyring}/bin/gnome-keyring-daemon \
               --daemonize \
               --replace \
               --unlock \
