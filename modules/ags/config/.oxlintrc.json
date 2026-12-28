@@ -1,0 +1,203 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": [
+        "typescript",
+        "jsdoc"
+    ],
+    "jsPlugins": [
+        {
+            "name": "jsdoc-js",
+            "specifier": "eslint-plugin-jsdoc"
+        },
+        "eslint-plugin-perfectionist"
+    ],
+    "categories": {
+        "correctness": "off"
+    },
+    "ignorePatterns": [
+        "dist",
+        "node_modules/**",
+        "types/**"
+    ],
+    "rules": {
+        "for-direction": "error",
+        "no-async-promise-executor": "error",
+        "no-case-declarations": "error",
+        "no-compare-neg-zero": "error",
+        "no-cond-assign": "error",
+        "no-constant-binary-expression": "error",
+        "no-constant-condition": "error",
+        "no-control-regex": "error",
+        "no-debugger": "error",
+        "no-delete-var": "error",
+        "no-dupe-else-if": "error",
+        "no-duplicate-case": "error",
+        "no-empty": "error",
+        "no-empty-character-class": "error",
+        "no-empty-pattern": "error",
+        "no-empty-static-block": "error",
+        "no-ex-assign": "error",
+        "no-extra-boolean-cast": "error",
+        "no-fallthrough": "error",
+        "no-global-assign": "error",
+        "no-invalid-regexp": "error",
+        "no-irregular-whitespace": "error",
+        "no-loss-of-precision": "error",
+        "no-misleading-character-class": "error",
+        "no-nonoctal-decimal-escape": "error",
+        "no-prototype-builtins": "error",
+        "no-regex-spaces": "error",
+        "no-self-assign": "error",
+        "no-shadow-restricted-names": "error",
+        "no-sparse-arrays": "error",
+        "no-unassigned-vars": "error",
+        "no-unsafe-finally": "error",
+        "no-unsafe-optional-chaining": "error",
+        "no-unused-labels": "error",
+        "no-unused-private-class-members": "error",
+        "no-useless-assignment": "error",
+        "no-useless-backreference": "error",
+        "no-useless-catch": "error",
+        "no-useless-escape": "error",
+        "preserve-caught-error": "error",
+        "require-yield": "error",
+        "use-isnan": "error",
+        "valid-typeof": "error",
+        "no-var": "error",
+        "prefer-const": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "typescript/ban-ts-comment": "error",
+        "typescript/no-array-constructor": "error",
+        "typescript/no-duplicate-enum-values": "error",
+        "typescript/no-empty-object-type": "error",
+        "typescript/no-explicit-any": "error",
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-misused-new": "error",
+        "typescript/no-namespace": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-require-imports": "error",
+        "typescript/no-this-alias": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-unused-expressions": "error",
+        "no-unused-vars": [
+            "error",
+            {
+                "args": "all",
+                "argsIgnorePattern": "^_",
+                "caughtErrors": "all",
+                "caughtErrorsIgnorePattern": "^_",
+                "destructuredArrayIgnorePattern": "^_",
+                "varsIgnorePattern": "^_",
+                "ignoreRestSiblings": true
+            }
+        ],
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-namespace-keyword": "error",
+        "typescript/triple-slash-reference": "error",
+        "jsdoc/check-access": "warn",
+        "jsdoc/check-property-names": "warn",
+        "jsdoc/check-tag-names": [
+            "warn",
+            {
+                "typed": true
+            }
+        ],
+        "jsdoc/empty-tags": "warn",
+        "jsdoc/implements-on-classes": "warn",
+        "jsdoc/no-defaults": "warn",
+        "jsdoc/require-param": "warn",
+        "jsdoc/require-param-description": "warn",
+        "jsdoc/require-param-name": "warn",
+        "jsdoc/require-property": "warn",
+        "jsdoc/require-property-description": "warn",
+        "jsdoc/require-property-name": "warn",
+        "jsdoc/require-returns": "warn",
+        "jsdoc/require-returns-description": "warn",
+        "jsdoc/require-throws-type": "warn",
+        "jsdoc/require-yields": "warn",
+        "jsdoc/require-yields-type": "warn",
+        "jsdoc-js/check-alignment": "warn",
+        "jsdoc-js/check-param-names": "warn",
+        "jsdoc-js/check-types": "warn",
+        "jsdoc-js/check-values": "warn",
+        "jsdoc-js/escape-inline-tags": "warn",
+        "jsdoc-js/multiline-blocks": "warn",
+        "jsdoc-js/no-multi-asterisks": "warn",
+        "jsdoc-js/reject-any-type": "warn",
+        "jsdoc-js/reject-function-type": "warn",
+        "jsdoc-js/require-jsdoc": "warn",
+        "jsdoc-js/require-next-type": "warn",
+        "jsdoc-js/require-returns-check": "warn",
+        "jsdoc-js/require-yields-check": "warn",
+        "jsdoc-js/ts-no-empty-object-type": "warn",
+        "jsdoc-js/valid-types": "warn",
+        "jsdoc-js/tag-lines": [
+            "warn",
+            "any",
+            {
+                "startLines": 1
+            }
+        ],
+        "jsdoc-js/check-line-alignment": [
+            "warn",
+            "always",
+            {
+                "tags": [
+                    "param",
+                    "arg",
+                    "argument",
+                    "property",
+                    "prop"
+                ]
+            }
+        ],
+        "no-magic-numbers": [
+            "error",
+            {
+                "ignore": [
+                    -1,
+                    0.1,
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    10,
+                    12,
+                    33,
+                    66,
+                    100,
+                    255,
+                    360,
+                    450,
+                    500,
+                    1000
+                ],
+                "ignoreDefaultValues": true,
+                "ignoreClassFieldInitialValues": true
+            }
+        ],
+        "eqeqeq": [
+            "error",
+            "smart"
+        ],
+        "curly": [
+            "error",
+            "all"
+        ],
+        "perfectionist/sort-imports": [
+            "error",
+            {
+                "order": "asc",
+                "type": "natural"
+            }
+        ],
+        "perfectionist/sort-named-exports": "error",
+        "perfectionist/sort-named-imports": "error"
+    }
+}

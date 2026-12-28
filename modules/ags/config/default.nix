@@ -1,3 +1,3 @@
 {
-  npmDepsHash = "sha256-uPFXNoDtp4bvZ1ehkE0oaxa1AfR3UdHujGDBhlruEHo=";
+  npmDepsHash = "sha256-51GgeI6GDzPSi0WzKfgM3MO++L8sV4EuN05uu7qvLJs=";
 }

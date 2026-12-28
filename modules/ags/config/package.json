@@ -2,20 +2,20 @@
     "name": "ags",
     "version": "0.0.0",
     "main": "app.ts",
+    "scripts": {
+        "lint": "oxlint && prettier --check '**/*.{ts,tsx}'",
+        "format": "oxlint --fix && prettier --write '**/*.{ts,tsx}'"
+    },
     "dependencies": {
         "ags": "https://github.com/Aylur/ags/archive/bbee2f18939f1ec7ff720e717cf305e73635628f.tar.gz",
         "gnim": "1.9.1",
         "fzf": "0.5.2",
-        "@eslint/js": "10.0.1",
-        "eslint": "10.17.0",
-        "eslint-config-prettier": "10.2.0",
-        "eslint-plugin-jsdoc": "65.10.4",
-        "eslint-plugin-perfectionist": "5.14.0",
-        "eslint-plugin-prettier": "5.5.7",
-        "jiti": "2.7.0",
         "prettier": "3.10.3",
         "prettier-plugin-brace-style": "0.10.4",
-        "typescript": "6.0.3",
-        "typescript-eslint": "8.77.0"
+        "typescript": "7.1.2",
+        "oxlint": "1.99.0",
+        "eslint-plugin-jsdoc": "65.10.4",
+        "eslint-plugin-perfectionist": "5.14.0",
+        "eslint": "10.17.0"
     }
 }

@@ -27,7 +27,7 @@ const INPUT_REVS = new Map<string, string>();
 
 Object.entries(FLAKE_LOCK).forEach(([key, val]) => {
     if (key !== 'root') {
-        // eslint-disable-next-line
+        // oxlint-disable-next-line
         INPUT_REVS.set(key, (val as any).locked.rev);
     }
 });

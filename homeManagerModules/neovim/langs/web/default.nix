@@ -123,6 +123,20 @@ in {
 
             vim.lsp.config["eslint"].before_init = nil
 
+            vim.lsp.enable("oxlint")
+            vim.lsp.config("oxlint", {
+                capabilities = require("cmp_nvim_lsp").default_capabilities(),
+            })
+
+            for _, ft in ipairs({
+                "javascript",
+                "javascriptreact",
+                "typescript",
+                "typescriptreact",
+            }) do
+                require("conform").formatters_by_ft[ft] = { "prettier" }
+            end
+
             local html_caps = require("cmp_nvim_lsp").default_capabilities()
             html_caps.textDocument.completion.completionItem.snippetSupport = true
 

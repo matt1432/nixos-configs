@@ -1,4 +1,4 @@
-/* eslint-disable no-magic-numbers */
+/* oxlint-disable no-magic-numbers */
 
 import { Astal } from 'ags/gtk4';
 

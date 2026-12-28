@@ -4,22 +4,22 @@
     "bin": "out/bin/app.cjs",
     "type": "module",
     "scripts": {
-        "build": "node_ver=$(node -v); esbuild src/app.ts --bundle --platform=node --target=\"node${node_ver:1:2}\" --outfile=out/bin/app.cjs"
+        "build": "node_ver=$(node -v); esbuild src/app.ts --bundle --platform=node --target=\"node${node_ver:1:2}\" --outfile=out/bin/app.cjs",
+        "lint": "oxlint && prettier --check '**/*.ts'",
+        "format": "oxlint --fix && prettier --write '**/*.ts'"
     },
     "dependencies": {
         "@types/node": "26.6.12",
         "axios": "1.23.0",
         "esbuild": "0.28.2",
         "eslint": "10.17.0",
-        "jiti": "2.7.0",
+        "eslint-plugin-jsdoc": "65.10.4",
+        "eslint-plugin-perfectionist": "5.14.0",
+        "oxlint": "1.99.0",
         "pkg-types": "2.4.0",
         "prettier": "3.10.3",
         "prettier-plugin-brace-style": "0.10.4",
-        "typescript": "6.0.3",
-        "typescript-7": "npm:typescript@7.0.2"
-    },
-    "devDependencies": {
-        "eslint-conf": "file:../config"
+        "typescript": "7.1.2"
     },
     "allowScripts": {
         "esbuild@0.28.1": true

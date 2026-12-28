@@ -1,4 +1,4 @@
-/* eslint-disable no-magic-numbers */
+/* oxlint-disable no-magic-numbers */
 
 import { createBinding } from 'ags';
 import { Gtk } from 'ags/gtk4';

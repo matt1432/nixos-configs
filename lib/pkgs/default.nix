@@ -23,6 +23,7 @@ in {
         src = dir;
 
         inherit npmDepsHash;
+        npmFlags = ["--legacy-peer-deps"];
         dontNpmBuild = true;
       }) {};
   in "${pkg}/lib/node_modules/${pkg.pname}/node_modules";

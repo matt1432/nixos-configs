@@ -11,7 +11,7 @@ import { Key, setupKeys } from './keys';
 const keyboardLayout = defaultOskLayout;
 const keyboardJson = oskLayouts[keyboardLayout];
 
-// eslint-disable-next-line no-magic-numbers
+// oxlint-disable-next-line no-magic-numbers
 const L_KEY_PER_ROW = [8, 7, 6, 6, 6, 4];
 const SPACING = 4;
 const COLOR = 'rgba(0, 0, 0, 0.5)';

@@ -9,7 +9,6 @@ import { npmRun, replaceInFile } from './lib';
 const FLAKE = process.env.FLAKE as string;
 
 const PINS = new Map([
-    ['typescript', '6.0.3'], // NOTE: https://github.com/typescript-eslint/typescript-eslint/issues/10940
     ['gnim', '1.9.1'], // NOTE: blocked until ags peer-depends on gnim v2: https://github.com/Aylur/ags/blob/main/package.json#L15-L17
 ]);
 
@@ -126,11 +125,6 @@ export default async (): Promise<string | null> => {
                     `npmDepsHash = "${hash}";`,
                     `${parentPath}/default.nix`,
                 );
-            }
-
-            // Make sure we update the apps' config package-lock.json
-            if (parentPath.includes('apps/config')) {
-                npmRun(['i'], parentPath);
             }
         }
         catch (e) {

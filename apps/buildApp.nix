@@ -24,6 +24,8 @@ in
   buildNpmPackage {
     inherit pname version src runtimeInputs npmDepsHash;
 
+    npmFlags = ["--legacy-peer-deps"];
+
     prePatch = ''
       # Patch tsconfig
       mv ./tsconfig.json ./project.json
@@ -45,9 +47,7 @@ in
     checkPhase = ''
       runHook preCheck
 
-      rm eslint.config.ts
-
-      node ./node_modules/typescript-7/bin/tsc
+      node ./node_modules/typescript/bin/tsc
 
       runHook postCheck
     '';

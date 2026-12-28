@@ -6,7 +6,7 @@
 }:
 buildApp {
   src = ./.;
-  npmDepsHash = "sha256-9aQlYrpFTCsuY2QoyTJLGz1SHiFuROlpaWLiGqhd270=";
+  npmDepsHash = "sha256-/lb8lOzU4UqPiFISaoILYyslBPkvOjlh/ADgdMIco5I=";
 
   runtimeInputs = [
     ffmpeg_7-full
