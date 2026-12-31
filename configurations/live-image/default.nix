@@ -36,9 +36,6 @@
 
   services.kmscon.enable = true;
 
-  # NOTE: https://github.com/nix-community/home-manager/pull/10233
-  system.stateVersion = "26.11";
-
   home-manager.sharedModules = [
     self.homeManagerModules.neovim
     self.homeManagerModules.shell
