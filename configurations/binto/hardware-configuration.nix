@@ -101,6 +101,11 @@
   hardware = {
     cpu.amd.updateMicrocode = config.hardware.enableRedistributableFirmware;
     uinput.enable = true;
+
+    keyboard.qmk = {
+      enable = true;
+      keychronSupport = true;
+    };
   };
 
   virtualisation = {
