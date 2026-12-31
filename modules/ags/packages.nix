@@ -58,7 +58,7 @@ in {
           workspace
           ;
 
-        # NOTE: remove once astal supports Hyprland 0.56 workspace addresses
+        # NOTE: remove once astal supports Hyprland 0.56 workspace addresses: https://github.com/Aylur/astal/pull/490
         hyprland = astal.packages.${system}.hyprland.overrideAttrs (o: {
           patches = (o.patches or []) ++ [./astal-hyprland-0.56.patch];
         });

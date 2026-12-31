@@ -10,7 +10,6 @@
   caMount = "${config.security.pki.caBundle}:/etc/ssl/certs/ca-certificates.crt:ro";
 
   staleImages = {
-    "cleanuparr" = ["cleanuparr"];
     "freshrss" = ["freshrss" "bridge.nelim.org"];
     "hauk" = ["hauk"];
     "immich" = ["immich_server" "immich_machine_learning" "immich_redis" "immich_postgres"];

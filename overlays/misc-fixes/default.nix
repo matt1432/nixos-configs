@@ -23,12 +23,12 @@ final: prev: {
       })
     else prev.onnxruntime;
 
-  # NOTE: https://nixpkgs-tracker.ocfox.me/?pr=607284
+  # NOTE: https://nixpkgs-tracker.ocfox.me/?pr=607566
   cmake-format = prev.cmake-format.overridePythonAttrs {
     pname = "cmakelang";
   };
 
-  # NOTE: https://nixpkgs-tracker.ocfox.me/?pr=586294
+  # NOTE: https://nixpkgs-tracker.ocfox.me/?pr=609071
   rubber = prev.rubber.overridePythonAttrs {
     dontCheckPythonMetadata = true;
   };
