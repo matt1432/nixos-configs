@@ -16,6 +16,7 @@
 
       extraCompatPackages = [
         pkgs.scopedPackages.protonGE.latest
+        pkgs.proton-cachyos-bin_x86_64_v3
       ];
 
       platformOptimizations.enable = true;
