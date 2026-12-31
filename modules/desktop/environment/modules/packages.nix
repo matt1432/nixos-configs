@@ -7,7 +7,7 @@ self: {
   inherit (self.lib.hypr) mkBind mkExecOnce;
   inherit (self.inputs) nixcord;
 
-  inherit (lib) attrValues getExe mkIf optionalAttrs optionals optionalString;
+  inherit (lib) attrValues getExe mkIf mkLuaInline optionalAttrs optionals optionalString range;
   inherit (pkgs.writers) writeTOML;
 
   cfg = config.roles.desktop;
@@ -19,6 +19,23 @@ self: {
     sudo ${pkgs.systemd}/bin/systemctl restart tailscaled.service
     sudo ${pkgs.systemd}/bin/systemctl restart nscd.service
   '';
+
+  toggleGame =
+    # lua
+    ''
+      local window = hl.get_active_window()
+      local games = hl.get_workspace(10)
+
+      if window and window.class:match("^steam_app_") then
+        return hl.dispatch(hl.dsp.focus({ workspace = 1 }))
+      end
+
+      if window and window.class == "steam" and games and not games.is_empty then
+        return hl.dispatch(hl.dsp.focus({ workspace = 10 }))
+      end
+
+      return { ok = true, pass_event = true }
+    '';
 in {
   imports = [./dolphin.nix];
 
@@ -267,24 +284,71 @@ in {
 
       wayland.windowManager.hyprland = {
         settings = {
-          on = map mkExecOnce [
-            # lua
-            ''
-              hl.exec_cmd("${config.programs.kdeconnect.package}/libexec/kdeconnectd")
-              hl.exec_cmd("kdeconnect-indicator")
+          on =
+            map mkExecOnce [
+              # lua
+              ''
+                hl.exec_cmd("${config.programs.kdeconnect.package}/libexec/kdeconnectd")
+                hl.exec_cmd("kdeconnect-indicator")
 
-              hl.exec_cmd("wl-paste --watch cliphist store")
+                hl.exec_cmd("wl-paste --watch cliphist store")
 
-              -- sleep to wait until system tray is started
-              hl.exec_cmd("sleep 3; nextcloud --background")
+                -- sleep to wait until system tray is started
+                hl.exec_cmd("sleep 3; nextcloud --background")
 
-              hl.exec_cmd("sleep 10; proton-mail", { workspace = "special:protonmail silent" })
-              hl.exec_cmd("spotify", { workspace = "special:spot silent" })
+                hl.exec_cmd("sleep 10; proton-mail", { workspace = "special:protonmail silent" })
+                hl.exec_cmd("spotify", { workspace = "special:spot silent" })
 
-              ${optionalString config.services.tailscale.enable "hl.exec_cmd(\"sleep 3; ${getExe restartTailscale}\")"}
-              ${optionalString cfg.easyeffects.enable "hl.exec_cmd(\"sleep 3; easyeffects --hide-window\")"}
-            ''
-          ];
+                ${optionalString config.services.tailscale.enable "hl.exec_cmd(\"sleep 3; ${getExe restartTailscale}\")"}
+                ${optionalString cfg.easyeffects.enable "hl.exec_cmd(\"sleep 3; easyeffects --hide-window\")"}
+              ''
+            ]
+            ++ optionals isNvidia [
+              {
+                _args = [
+                  "window.open"
+                  (mkLuaInline
+                    # lua
+                    ''
+                      function(window)
+                        if not window.class:match("^steam_app_") then
+                          return
+                        end
+
+                        -- A silent window rule gives focus back to the previous window after this event
+                        hl.timer(function()
+                          hl.config({ cursor = { no_warps = true } })
+                          hl.dispatch(hl.dsp.focus({ window = window }))
+                          hl.config({ cursor = { no_warps = false } })
+                        end, { timeout = 1, type = "oneshot" })
+                      end
+                    '')
+                ];
+              }
+              {
+                _args = [
+                  "window.close"
+                  (mkLuaInline
+                    # lua
+                    ''
+                      function(window)
+                        if not window.class:match("^steam_app_") then
+                          return
+                        end
+
+                        -- Launchers close right before the game's window opens
+                        hl.timer(function()
+                          local games = hl.get_workspace(10)
+
+                          if games and games.visible and games.is_empty then
+                            games.monitor:set_workspace(1)
+                          end
+                        end, { timeout = 1000, type = "oneshot" })
+                      end
+                    '')
+                ];
+              }
+            ];
 
           window_rule =
             [
@@ -319,77 +383,116 @@ in {
             ++ optionals isNvidia [
               {
                 match.class = "^(discord)$";
-                workspace = "1 silent";
+                workspace = "3 silent";
               }
               {
                 match.class = "^(steam)$";
-                workspace = "2 silent";
+                workspace = "1 silent";
               }
               {
                 match.class = "^(steam_app_.*)$";
-                workspace = "2 silent";
+                # Without silent, Hyprland warps the cursor to the window before it has a position
+                workspace = "10 silent";
                 fullscreen = true;
+                # Fullscreen requests that name a monitor move the window to that monitor's current workspace
+                suppress_event = "fullscreenoutput";
               }
             ];
 
-          workspace_rule = optionals isNvidia [
-            {
-              workspace = "1";
-              monitor = "desc:GIGA-BYTE TECHNOLOGY CO. LTD. G27QC 0x00000B1D";
-              default = true;
-            }
-            {
-              workspace = "2";
+          workspace_rule = optionals isNvidia ([
+              {
+                workspace = "1";
+                monitor = cfg.mainMonitor;
+                default = true;
+              }
+              {
+                workspace = "2";
+                monitor = "DP-1";
+                default = true;
+              }
+              {
+                workspace = "3";
+                monitor = "desc:GIGA-BYTE TECHNOLOGY CO. LTD. G27QC 0x00000B1D";
+                default = true;
+              }
+            ]
+            ++ map (n: {
+              workspace = toString n;
               monitor = cfg.mainMonitor;
-              default = true;
-            }
-          ];
+            }) (range 4 10));
 
-          bind = map mkBind [
-            {
-              keys = "SUPER + Q";
-              dispatcher =
-                # lua
-                ''
-                  hl.dsp.exec_cmd("foot")
-                '';
-            }
+          bind = map mkBind ([
+              {
+                keys = "SUPER + Q";
+                dispatcher =
+                  # lua
+                  ''
+                    hl.dsp.exec_cmd("foot")
+                  '';
+              }
 
-            {
-              keys = "SUPER + SHIFT + C";
-              dispatcher =
-                # lua
-                ''
-                  hl.dsp.exec_cmd("wl-color-picker")
-                '';
-            }
+              {
+                keys = "SUPER + SHIFT + C";
+                dispatcher =
+                  # lua
+                  ''
+                    hl.dsp.exec_cmd("wl-color-picker")
+                  '';
+              }
 
-            {
-              keys = "SUPER + P";
-              dispatcher =
-                # lua
-                ''
-                  hl.dsp.workspace.toggle_special("protonmail")
-                '';
-            }
-            {
-              keys = "SUPER + S";
-              dispatcher =
-                # lua
-                ''
-                  hl.dsp.workspace.toggle_special("spot")
-                '';
-            }
+              {
+                keys = "SUPER + P";
+                dispatcher =
+                  # lua
+                  ''
+                    hl.dsp.workspace.toggle_special("protonmail")
+                  '';
+              }
+              {
+                keys = "SUPER + S";
+                dispatcher =
+                  # lua
+                  ''
+                    hl.dsp.workspace.toggle_special("spot")
+                  '';
+              }
 
-            {
-              keys = "mouse:277";
+              {
+                keys = "mouse:277";
+                dispatcher =
+                  # lua
+                  ''
+                    hl.dsp.pass({ window = "class:^(discord)$" })
+                  '';
+              }
+            ]
+            ++ optionals isNvidia [
+              {
+                keys = "SHIFT + Tab";
+                dispatcher =
+                  # lua
+                  ''
+                    function()
+                      ${toggleGame}
+                    end
+                  '';
+              }
+            ]
+            # Hyprland doesn't allow a modifier after a key, so Tab then Shift needs a bind on Shift itself
+            ++ optionals isNvidia (map (shift: {
+              keys = shift;
               dispatcher =
                 # lua
                 ''
-                  hl.dsp.pass({ window = "class:^(discord)$" })
+                  function()
+                    if not hl.is_key_down("Tab") then
+                      return { ok = true, pass_event = true }
+                    end
+
+                    ${toggleGame}
+                  end
                 '';
-            }
-          ];
+            }) ["SHIFT_L" "SHIFT_R"]));
         };
       };
     };
