@@ -47,7 +47,12 @@ in {
           (final.callPackage "${final.path}/pkgs/applications/window-managers/hyprwm/hyprland-plugins/default.nix" {
             hyprland = hyprCfg.finalPackage;
           })
-          // {hyprexpo = final.callPackage "${self.inputs.hyprexpo-src}/default.nix" {};};
+          // {
+            # NOTE: remove once hyprexpo's hyprland-git branch supports the locked Hyprland
+            hyprexpo = (final.callPackage "${self.inputs.hyprexpo-src}/default.nix" {}).overrideAttrs (o: {
+              patches = (o.patches or []) ++ [./hyprexpo-hyprland-git.patch];
+            });
+          };
       })
 
       self.inputs."hyprgrass".overlays.default

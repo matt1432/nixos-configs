@@ -187,9 +187,6 @@ let
       hyprland = mkInput {
         owner = "hyprwm";
         repo = "Hyprland";
-
-        # NOTE: breaks plugins
-        rev = "d709fb08229598b992fdaf579a249ea408ea47df";
       };
 
       hyprexpo-src = mkInput {
@@ -205,9 +202,6 @@ let
         url = "https://github.com/horriblename/hyprgrass";
         shallow = true;
         submodules = true;
-
-        # NOTE: needs newer hyprland
-        rev = "19da8e7129efc3bc6b9bdc978bf10134531080ce";
       };
 
       touchpos = mkHyprDep {

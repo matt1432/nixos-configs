@@ -1,0 +1,341 @@
+--- a/src/Dispatchers.cpp
++++ b/src/Dispatchers.cpp
+@@ -10,7 +10,7 @@
+ #include "ScrollingDiagnostics.hpp"
+ #include "WorkspaceCompat.hpp"
+ #include <hyprland/src/Compositor.hpp>
+-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/actions/Actions.hpp>
+ #include <hyprland/src/debug/log/Logger.hpp>
+ #include <hyprland/src/desktop/state/FocusState.hpp>
+ #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
+@@ -170,7 +170,7 @@
+         return {.success = false, .error = "selected workspace has no mapped windows"};
+ 
+     Desktop::globalWindowController()->moveWindowToWorkspace(window, destinationMonitor->m_activeWorkspace);
+-    const auto focusState = Desktop::focusState();
++    const auto& focusState = Desktop::focusState();
+     if (focusState)
+         focusState->fullWindowFocus(window, Desktop::FOCUS_REASON_KEYBIND);
+     window->warpCursor();
+@@ -214,7 +214,7 @@
+         closeOverviews(false);
+     }
+ 
+-    const auto change = Config::Actions::changeWorkspace(arg);
++    const auto change = Actions::changeWorkspace(arg);
+     if (!change)
+         return {.success = false, .error = change.error().message};
+ 
+--- a/src/Overview.cpp
++++ b/src/Overview.cpp
+@@ -13,7 +13,7 @@
+ #include <hyprland/src/Compositor.hpp>
+ #include <hyprland/src/config/ConfigValue.hpp>
+ #include <hyprland/src/config/ConfigManager.hpp>
+-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/actions/Actions.hpp>
+ #include <hyprland/src/config/shared/animation/AnimationTree.hpp>
+ #include <hyprland/src/config/shared/workspace/WorkspaceRuleManager.hpp>
+ #include <hyprland/src/desktop/state/FocusState.hpp>
+@@ -24,6 +24,8 @@
+ #include <hyprland/src/animation/AnimationManager.hpp>
+ #include <hyprland/src/animation/WorkspaceAnimationController.hpp>
+ #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
++#include <hyprland/src/pointer/cursor/CursorVisibilityController.hpp>
++#include <hyprland/src/output/Damage.hpp>
+ #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+ #include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+ #include <hyprland/src/input/InputManager.hpp>
+@@ -772,7 +774,7 @@
+     if (auto* const OWNED = overviewForMonitor(KEYBOARD))
+         return OWNED;
+ 
+-    const auto FOCUS = Desktop::focusState();
++    const auto& FOCUS = Desktop::focusState();
+     if (auto* const FOCUSED = FOCUS ? overviewForMonitor(FOCUS->monitor()) : nullptr)
+         return FOCUSED;
+ 
+@@ -903,7 +905,7 @@
+             continue;
+         OV->damage();
+         if (const auto MON = OV->monitor())
+-            Render::renderer()->damageMonitor(MON);
++            Monitor::Damage::monitor(MON);
+     }
+ }
+ 
+@@ -962,7 +964,7 @@
+ 
+     // Force one normal compositor frame after the overview pass is removed.
+     // Idle/empty workspaces may not produce their own damage immediately.
+-    Render::renderer()->damageMonitor(MON);
++    Monitor::Damage::monitor(MON);
+     MON->scheduleFrame();
+ }
+ 
+@@ -975,7 +977,7 @@
+     if (!shouldShowCursorDuringOverview())
+         return;
+ 
+-    Render::renderer()->setCursorHidden(false);
++    Pointer::Cursor::visibility()->setHidden(false);
+     if (forceOverviewShape)
+         Pointer::Cursor::overrideController()->setOverride("left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
+     if (refreshPosition)
+--- a/src/OverviewInteraction.cpp
++++ b/src/OverviewInteraction.cpp
+@@ -6,13 +6,14 @@
+ #include <hyprland/src/Compositor.hpp>
+ #include <hyprland/src/config/ConfigValue.hpp>
+ #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
++#include <hyprland/src/desktop/view/window/Window.hpp>
+ #include <hyprland/src/output/Monitor.hpp>
+ #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
+ #include <hyprland/src/input/InputManager.hpp>
+ #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+ #include <hyprland/src/keybinds/Manager.hpp>
+ #include <hyprland/src/state/workspace/State.hpp>
+-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/actions/Actions.hpp>
+ #include <hyprland/src/config/shared/workspace/WorkspaceRuleManager.hpp>
+ #include <algorithm>
+ #include <chrono>
+@@ -790,7 +791,7 @@
+         // the user's real submap. The others would capture "hyprexpo" and restore that.
+         g_previousSubmap = Keybinds::mgr()->currentSubmap();
+         // switch to a dedicated submap for hyprexpo navigation
+-        (void)Config::Actions::setSubmap("hyprexpo");
++        (void)Actions::setSubmap("hyprexpo");
+     }
+     submapActive = true;
+ }
+@@ -803,7 +804,7 @@
+         g_submapRefs = 0;
+         // Restore what was captured on the way in, not this instance's copy: the overview
+         // that closes last is not necessarily the one that opened first.
+-        (void)Config::Actions::setSubmap(g_previousSubmap);
++        (void)Actions::setSubmap(g_previousSubmap);
+     }
+     submapActive = false;
+ }
+--- a/src/OverviewRender.cpp
++++ b/src/OverviewRender.cpp
+@@ -9,15 +9,17 @@
+ #define protected public
+ #include <hyprland/src/Compositor.hpp>
+ #include <hyprland/src/config/ConfigValue.hpp>
+-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/actions/Actions.hpp>
+ #include <hyprland/src/desktop/state/FocusState.hpp>
+ #include <hyprland/src/desktop/state/GlobalWindowController.hpp>
++#include <hyprland/src/desktop/view/window/Window.hpp>
+ #include <hyprland/src/config/shared/complex/ComplexDataTypes.hpp>
+ #include <hyprland/src/animation/WorkspaceAnimationController.hpp>
+ #include <hyprland/src/render/OpenGL.hpp>
+ #include <hyprland/src/render/Renderer.hpp>
+ #include <hyprland/src/helpers/time/Time.hpp>
+ #include <hyprland/src/state/workspace/State.hpp>
++#include <hyprland/src/output/Damage.hpp>
+ #include <hyprland/src/state/MonitorState.hpp>
+ #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+ #undef private
+@@ -104,7 +106,7 @@
+         return;
+ 
+     blockDamageReporting = true;
+-    Render::renderer()->damageMonitor(MON);
++    Monitor::Damage::monitor(MON);
+     blockDamageReporting = false;
+ }
+ 
+@@ -124,7 +126,7 @@
+     damage();
+ 
+     blockDamageReporting = true;
+-    Render::renderer()->damageBox(texbox);
++    Monitor::Damage::box(texbox);
+     blockDamageReporting = false;
+     MON->scheduleFrame();
+ }
+@@ -206,16 +208,16 @@
+             if (!TARGET || std::ranges::find(State::monitorState()->monitors(), TARGET) == State::monitorState()->monitors().end())
+                 return;
+             TARGET->setSpecialWorkspace(0);
+-            const auto CHANGE = Config::Actions::changeWorkspace(SELECTED);
++            const auto CHANGE = Actions::changeWorkspace(SELECTED);
+             if (!CHANGE) {
+                 Log::logger()->log(Log::ERR, Log::logFnName(), "[hyprexpo] failed to select foreign workspace: {}", CHANGE.error().message);
+                 return;
+             }
+-            const auto MOVE = Config::Actions::moveCursor(TARGET->m_position + TARGET->m_size / 2.0);
++            const auto MOVE = Actions::moveCursor(TARGET->m_position + TARGET->m_size / 2.0);
+             if (!MOVE)
+                 Log::logger()->log(Log::ERR, Log::logFnName(), "[hyprexpo] failed to move cursor: {}", MOVE.error().message);
+             for (const auto& monitor : State::monitorState()->monitors()) {
+-                Render::renderer()->damageMonitor(monitor);
++                Monitor::Damage::monitor(monitor);
+                 monitor->scheduleFrame();
+             }
+         });
+@@ -264,7 +266,7 @@
+         if (!NEWIDWS && NEWID != WORKSPACE_INVALID)
+             NEWIDWS = createWorkspaceForMonitor(NEWID, MON);
+ 
+-        const auto CHANGE = Config::Actions::changeWorkspace(NEWIDWS);
++        const auto CHANGE = Actions::changeWorkspace(NEWIDWS);
+         if (!CHANGE)
+             Log::logger()->log(Log::ERR, Log::logFnName(), "[hyprexpo] failed to change workspace: {}", CHANGE.error().message);
+ 
+--- a/src/ScrollingDiagnostics.cpp
++++ b/src/ScrollingDiagnostics.cpp
+@@ -166,7 +166,7 @@
+ 
+ PHLWORKSPACE resolveWorkspace(const std::string& selector) {
+     if (selector == ACTIVE_SELECTOR) {
+-        const auto focus = Desktop::focusState();
++        const auto& focus = Desktop::focusState();
+         const auto monitor = focus ? focus->monitor() : PHLMONITOR{};
+         return monitor ? monitor->m_activeWorkspace : PHLWORKSPACE{};
+     }
+--- a/src/ScrollingLayoutAdapter.cpp
++++ b/src/ScrollingLayoutAdapter.cpp
+@@ -10,6 +10,7 @@
+ #include <hyprland/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp>
+ #include <hyprland/src/layout/supplementary/WorkspaceAlgoMatcher.hpp>
+ #include <hyprland/src/fullscreen/FullscreenController.hpp>
++#include <hyprland/src/output/Damage.hpp>
+ #include <hyprland/src/output/Monitor.hpp>
+ #include <hyprland/src/render/Renderer.hpp>
+ #include <hyprland/src/state/workspace/State.hpp>
+@@ -854,7 +855,7 @@
+                 result.violatedInvariantIDs = verified;
+         }
+         if (const auto monitor = sourceWorkspace->m_monitor.lock())
+-            Render::renderer()->damageMonitor(monitor);
++            Monitor::Damage::monitor(monitor);
+         return result;
+     } catch (const std::exception& error) {
+         return failureResult(EMutationOutcome::RollbackFailed, error.what(), {"native.exception-boundary"});
+--- a/src/ScrollingOverview.cpp
++++ b/src/ScrollingOverview.cpp
+@@ -11,7 +11,7 @@
+ #define protected public
+ #include <hyprland/src/animation/AnimationManager.hpp>
+ #include <hyprland/src/config/shared/animation/AnimationTree.hpp>
+-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/actions/Actions.hpp>
+ #include <hyprland/src/debug/log/Logger.hpp>
+ #include <hyprland/src/desktop/state/FocusState.hpp>
+ #include <hyprland/src/event/EventBus.hpp>
+@@ -19,6 +19,7 @@
+ #include <hyprland/src/eventLoop/EventLoopManager.hpp>
+ #include <hyprland/src/render/OpenGL.hpp>
+ #include <hyprland/src/render/Renderer.hpp>
++#include <hyprland/src/output/Damage.hpp>
+ #include <hyprland/src/state/MonitorState.hpp>
+ #include <hyprland/src/state/workspace/State.hpp>
+ #include <hyprutils/utils/ScopeGuard.hpp>
+@@ -70,7 +71,7 @@
+         destroyOverview(OV);
+         if (!MON)
+             return;
+-        Render::renderer()->damageMonitor(MON);
++        Monitor::Damage::monitor(MON);
+         MON->scheduleFrame();
+     });
+ }
+@@ -668,7 +669,7 @@
+     if (!MON)
+         return;
+     m_blockDamageReporting = true;
+-    Render::renderer()->damageMonitor(MON);
++    Monitor::Damage::monitor(MON);
+     m_blockDamageReporting = false;
+ }
+ 
+@@ -843,7 +844,7 @@
+     if (!MON)
+         return false;
+     if (MON->m_activeWorkspace != row->workspace || Desktop::focusState()->monitor() != MON) {
+-        const auto changed = Config::Actions::changeWorkspace(row->workspace);
++        const auto changed = Actions::changeWorkspace(row->workspace);
+         if (!changed)
+             return false;
+     }
+--- a/tests/OverviewSourceTests.cpp
++++ b/tests/OverviewSourceTests.cpp
+@@ -113,7 +113,7 @@
+ 
+     const auto lockPos     = function.find("const auto MON = OV->monitor();");
+     const auto resetPos    = function.find("destroyOverview(OV);");
+-    const auto damagePos   = function.find("Render::renderer()->damageMonitor(MON);");
++    const auto damagePos   = function.find("Monitor::Damage::monitor(MON);");
+     const auto schedulePos = function.find("MON->scheduleFrame();");
+ 
+     expect(lockPos != std::string::npos, "removeOverview captures monitor before teardown");
+@@ -201,7 +201,7 @@
+     const auto captureSubmapPos = enterSubmap.find("g_previousSubmap = Keybinds::mgr()->currentSubmap();");
+     const auto firstSubmapRef   = enterSubmap.find("if (g_submapRefs++ == 0)");
+     const auto shareSubmapPos   = captureSubmapPos;
+-    const auto enterSubmapPos   = enterSubmap.find("Config::Actions::setSubmap(\"hyprexpo\");");
++    const auto enterSubmapPos   = enterSubmap.find("Actions::setSubmap(\"hyprexpo\");");
+     const auto activateGuardPos = enterSubmap.find("submapActive = true;");
+     expect(captureSubmapPos != std::string::npos, "submap entry captures the exact active Hyprland submap");
+     expect(firstSubmapRef != std::string::npos && firstSubmapRef < captureSubmapPos,
+@@ -216,13 +216,13 @@
+     const auto resetSubmap = extractFunction(interactionSource, "void leaveOverviewSubmap(bool& submapActive) {");
+     expect(!resetSubmap.empty(), "keyboard navigation submap reset function exists");
+     const auto lastSubmapRef    = resetSubmap.find("if (--g_submapRefs <= 0)");
+-    const auto sharedRestorePos = resetSubmap.find("Config::Actions::setSubmap(g_previousSubmap);");
+-    const auto restoreSubmapPos = resetSubmap.find("Config::Actions::setSubmap(g_previousSubmap);");
++    const auto sharedRestorePos = resetSubmap.find("Actions::setSubmap(g_previousSubmap);");
++    const auto restoreSubmapPos = resetSubmap.find("Actions::setSubmap(g_previousSubmap);");
+     const auto clearGuardPos    = resetSubmap.find("submapActive = false;");
+     expect(lastSubmapRef != std::string::npos && sharedRestorePos != std::string::npos && lastSubmapRef < sharedRestorePos,
+            "only the last overview restores the session-global captured submap");
+     expect(restoreSubmapPos != std::string::npos, "submap reset restores the exact captured submap");
+-    expect(resetSubmap.find("Config::Actions::setSubmap(\"reset\");") == std::string::npos,
++    expect(resetSubmap.find("Actions::setSubmap(\"reset\");") == std::string::npos,
+            "submap reset never hardcodes Hyprland's default submap");
+     expect(clearGuardPos != std::string::npos, "submap reset clears the active guard");
+     expect(sharedRestorePos == restoreSubmapPos && restoreSubmapPos < clearGuardPos,
+@@ -317,7 +317,7 @@
+ 
+     const auto resetDrag = extractFunction(source, "void resetOverviewDrag(");
+     expect(!resetDrag.empty(), "registry provides one centralized idempotent drag reset");
+-    expect(resetDrag.find("transitionOverviewDrag(") != std::string::npos && resetDrag.find("\"left_ptr\"") != std::string::npos && resetDrag.find("damageMonitor") != std::string::npos,
++    expect(resetDrag.find("transitionOverviewDrag(") != std::string::npos && resetDrag.find("\"left_ptr\"") != std::string::npos && resetDrag.find("Monitor::Damage::monitor") != std::string::npos,
+            "central drag reset clears pure state, restores left_ptr, and damages affected live monitors");
+     expect(resetDrag.find("liveOverviewMonitorKeys()") != std::string::npos,
+            "central reset always supplies current registry liveness when a monitor weak reference has expired");
+@@ -476,9 +476,9 @@
+     const auto closeOverview = extractFunction(renderSource, "void COverview::close(bool switchToSelection) {");
+     expect(!closeOverview.empty(), "overview close function exists");
+     expectOrder(closeOverview, "if (TARGET && TARGET != MON)", "const auto targetSize", "foreign selection bypasses the source zoom");
+-    expectOrder(closeOverview, "destroyAllOverviews();", "Config::Actions::changeWorkspace(SELECTED)", "foreign selection changes focus after all sessions are removed");
++    expectOrder(closeOverview, "destroyAllOverviews();", "Actions::changeWorkspace(SELECTED)", "foreign selection changes focus after all sessions are removed");
+     expectOrder(closeOverview, "std::ranges::find(State::monitorState()->monitors(), TARGET)", "TARGET->setSpecialWorkspace(0);", "foreign selection hides a live target monitor's special workspace");
+-    expectOrder(closeOverview, "TARGET->setSpecialWorkspace(0);", "Config::Actions::changeWorkspace(SELECTED)", "foreign selection hides the target special workspace before switching");
++    expectOrder(closeOverview, "TARGET->setSpecialWorkspace(0);", "Actions::changeWorkspace(SELECTED)", "foreign selection hides the target special workspace before switching");
+     expectContains(closeOverview, "overviewForSession(key, generation)", "deferred selection cannot destroy a replacement session");
+     const auto deferredSelection = extractFunction(closeOverview, "EventLoop::mgr()->doLater(");
+     expectOrder(deferredSelection, "destroyAllOverviews();", "SELECTED->m_monitor.lock()", "deferred selection resolves current ownership after teardown");
+@@ -534,7 +534,7 @@
+     // tile for one that has never been opened must create it: changeWorkspace()
+     // cannot, and the selection used to silently do nothing.
+     const auto ensureTileWsPos = closeOverview.find("ensureWorkspaceForTile(SAFEID)");
+-    const auto changeWsPos     = closeOverview.find("Config::Actions::changeWorkspace(");
++    const auto changeWsPos     = closeOverview.find("Actions::changeWorkspace(");
+     expect(ensureTileWsPos != std::string::npos,
+            "selection resolves the tile's workspace through the creating helper");
+     expect(changeWsPos != std::string::npos && ensureTileWsPos < changeWsPos,
+@@ -552,7 +552,7 @@
+                    "failed framebuffer captures leave a drawable empty tile");
+     expect(!fullRender.empty(), "overview fullRender function exists");
+     const auto closeFunction = extractFunction(renderSource, "void COverview::close(bool switchToSelection) {");
+-    expect(closeFunction.find("Config::Actions::changeWorkspace(NEWIDWS)") != std::string::npos,
++    expect(closeFunction.find("Actions::changeWorkspace(NEWIDWS)") != std::string::npos,
+            "selection uses the resolved workspace owner and updates compositor focus together");
+     expect(fullRender.find("Hyprexpo::shouldShowWorkspaceLabel(") != std::string::npos,
+            "runtime label rendering uses modern label_enable and label_show policy in every grid mode");
